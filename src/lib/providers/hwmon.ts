@@ -2,11 +2,13 @@ import { getCockpit } from '../../utils/cockpit';
 import type { Cockpit } from '../../types/cockpit';
 import { Provider, ProviderContext, ProviderError, SensorSample, SensorKind } from './types';
 import {
+    listPaths,
     readFile as readFileUtil,
     readNumberFile as readNumberFileUtil,
     spawnText as spawnTextUtil,
     startPollingInterval,
     trim,
+    usableLimits,
     POLLING_INTERVALS,
 } from './utils';
 
@@ -53,6 +55,8 @@ const readNumberFile = (
 /** Wrapper for spawnText with hwmon provider name */
 const spawnText = (cockpitInstance: Cockpit, command: string[] | string): Promise<string> =>
     spawnTextUtil(cockpitInstance, command, PROVIDER_NAME);
+
+const collator = new Intl.Collator('en', { numeric: true });
 
 const resolveSensorLabel = async (
     cockpitInstance: Cockpit,
@@ -134,7 +138,8 @@ const extractSensorsFromListing = async (
     const entries = listing
             .split('\n')
             .map(trim)
-            .filter(entry => entry.endsWith('_input'));
+            .filter(entry => entry.endsWith('_input'))
+            .sort((a, b) => collator.compare(a, b));
 
     // Label lookups are independent per sensor; running them serially adds
     // one websocket round-trip per sensor to the time-to-first-data.
@@ -187,7 +192,8 @@ const buildChipDescriptors = async (cockpitInstance: Cockpit): Promise<HwmonChip
     const chipPaths = rawList
             .split('\n')
             .map(trim)
-            .filter(path => path.length > 0);
+            .filter(path => path.length > 0)
+            .sort((a, b) => collator.compare(a, b));
 
     const chips = await Promise.all(chipPaths.map(async chipPath => {
         const name = (await readFile(cockpitInstance, `${chipPath}/name`)) ?? '';
@@ -195,7 +201,7 @@ const buildChipDescriptors = async (cockpitInstance: Cockpit): Promise<HwmonChip
         const id = chipPath.split('/').pop() ?? chipPath;
 
         const listing = await spawnText(cockpitInstance, [
-            'find', chipPath, '-maxdepth', '1', '-name', '*_input', '-type', 'f', '-printf', '%f\n',
+            'find', '-L', chipPath, '-maxdepth', '1', '-name', '*_input', '-type', 'f', '-printf', '%f\n',
         ]).catch(error => {
             if (error instanceof ProviderError && error.code === 'unexpected') {
                 return '';
@@ -239,17 +245,15 @@ export class HwmonProvider implements Provider {
 
     async isAvailable(): Promise<boolean> {
         const cockpitInstance = getCockpit();
-        const output = await spawnText(
-            cockpitInstance,
-            ['find', HWMON_ROOT, '-maxdepth', '2', '-type', 'f', '-name', '*_input', '-print', '-quit'],
-        ).catch(error => {
-            if (error instanceof ProviderError && error.code === 'permission-denied') {
-                throw error;
-            }
+        const inputs = await listPaths(cockpitInstance, `${HWMON_ROOT}/hwmon*/*_input`, PROVIDER_NAME)
+                .catch(error => {
+                    if (error instanceof ProviderError && error.code === 'permission-denied') {
+                        throw error;
+                    }
 
-            return '';
-        });
-        return output.trim().length > 0;
+                    return [];
+                });
+        return inputs.length > 0;
     }
 
     start(onChange: (samples: SensorSample[]) => void, context?: ProviderContext) {
@@ -314,11 +318,12 @@ export class HwmonProvider implements Provider {
                 }
 
                 await Promise.all(sensors.map(async sensor => {
-                    [sensor.min, sensor.max, sensor.critical] = await Promise.all([
+                    const [min, max, critical] = await Promise.all([
                         readNumberFile(cockpitInstance, sensor.minPath, sensor.scale),
                         readNumberFile(cockpitInstance, sensor.maxPath, sensor.scale),
                         readNumberFile(cockpitInstance, sensor.critPath, sensor.scale),
                     ]);
+                    Object.assign(sensor, usableLimits(sensor.kind, { min, max, critical }));
                 }));
 
                 await poll();

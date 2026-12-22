@@ -17,18 +17,22 @@
  * along with Cockpit; If not, see <http://www.gnu.org/licenses/>.
  */
 
-import '../vendor/cockpit-page.scss';
 import './lib/darkTheme';
 
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { Application } from './app/Application';
+import { getCockpit } from './utils/cockpit';
 
 document.addEventListener('DOMContentLoaded', () => {
     const container = document.getElementById('app');
     if (!container)
         return;
+
+    // Reloads the page when the session gains or drops administrative access,
+    // which decides whether the drives that need root can be read.
+    getCockpit().permission({ admin: true });
 
     createRoot(container).render(<Application />);
 });

@@ -59,3 +59,29 @@ export const convertForDisplay = (
 
     return value;
 };
+
+const DIGITS_BY_UNIT: Record<string, Intl.NumberFormatOptions> = {
+    [CELSIUS_UNIT]: { maximumFractionDigits: 1 },
+    V: { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+    W: { minimumFractionDigits: 1, maximumFractionDigits: 1 },
+    RPM: { maximumFractionDigits: 0 },
+    MHz: { maximumFractionDigits: 0 },
+};
+
+/** Formats a reading in the preferred unit, with the precision its unit deserves. */
+export const formatReading = (
+    value: number,
+    unit: string | undefined,
+    preference: TemperatureUnit,
+): string => formatMeasurement(convertForDisplay(value, unit, preference), unit ? DIGITS_BY_UNIT[unit] : undefined);
+
+/** Same as formatReading, followed by the unit. */
+export const formatWithUnit = (
+    value: number,
+    unit: string | undefined,
+    preference: TemperatureUnit,
+): string => {
+    const display = displayUnitFor(unit, preference);
+    const formatted = formatReading(value, unit, preference);
+    return display ? `${formatted} ${display}` : formatted;
+};

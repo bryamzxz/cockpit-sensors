@@ -40,6 +40,7 @@ export const MAX_HISTORY_SAMPLES = 300;
  * @param buffer - The sample buffer to push to (modified in place)
  * @param value - The sensor reading value to record
  * @param limit - Maximum number of samples to retain (defaults to MAX_HISTORY_SAMPLES)
+ * @param now - When it was read; sensors recorded together share the timestamp
  *
  * @example
  * ```ts
@@ -49,8 +50,8 @@ export const MAX_HISTORY_SAMPLES = 300;
  * console.log(history.length); // 2
  * ```
  */
-export function pushSample(buffer: Sample[], value: number, limit = MAX_HISTORY_SAMPLES): void {
-    buffer.push({ t: Date.now(), v: value });
+export function pushSample(buffer: Sample[], value: number, limit = MAX_HISTORY_SAMPLES, now = Date.now()): void {
+    buffer.push({ t: now, v: value });
     if (buffer.length > limit) {
         buffer.splice(0, buffer.length - limit);
     }

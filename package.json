@@ -14,8 +14,8 @@
     "build": "node ./build.js",
     "dev": "node ./build.js --watch",
     "lint": "eslint .",
-    "stylelint": "stylelint 'src/**/*.scss' 'vendor/*.scss'",
-    "stylelint:fix": "stylelint --fix 'src/**/*.scss' 'vendor/*.scss'",
+    "stylelint": "stylelint 'src/**/*.scss'",
+    "stylelint:fix": "stylelint --fix 'src/**/*.scss'",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",
     "test:watch": "vitest watch"
@@ -48,10 +48,10 @@
     "vitest": "^4.1.6"
   },
   "dependencies": {
-    "@patternfly/patternfly": "^6.6.0",
-    "@patternfly/react-core": "^6.3.1",
-    "@patternfly/react-icons": "^6.3.1",
-    "@patternfly/react-table": "^6.6.0",
+    "@patternfly/patternfly": "6.7.0",
+    "@patternfly/react-core": "6.7.0",
+    "@patternfly/react-icons": "6.7.0",
+    "@patternfly/react-table": "6.7.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   }

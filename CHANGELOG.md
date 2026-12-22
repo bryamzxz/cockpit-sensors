@@ -2,7 +2,33 @@
 
 ## 1.5.0 (unreleased)
 
+### Added
+- Actual frequency of Intel GPUs (i915), next to the CPU ones.
+
 ### Fixed
+- Sensors whose limits were never programmed (Super I/O voltages with
+  min = max = 0, NVMe drives without thresholds) are no longer reported as out
+  of range.
+- Each drive shows up once, under its model name: the same NVMe drive used to
+  be listed by lm-sensors, nvme-cli and smartctl.
+- The page works without administrative access; only the drives that need root
+  are left out until it is granted.
+- The hwmon backend was never used: `find` does not follow the symlinks of
+  `/sys/class/hwmon`. lm-sensors, which was doing the work, is now officially
+  the first choice, so the labels and `ignore` rules of `/etc/sensors.d` apply.
+- A warning of `sensors` or `smartctl` on stderr no longer breaks the reading.
+- `smartctl` fallback: the temperature is the raw value of attribute 194/190,
+  not its normalised health score.
+- CPU frequencies are labelled per logical CPU; "Core N" clashed with the
+  physical cores of the temperature readings.
+- Session statistics include the value shown on screen.
+- Past the high mark but below the critical one is a warning, not a danger.
+- When a backend fails, its readings disappear and the page says so, instead of
+  showing the last values as if they were live; it recovers on its own.
+- A disk whose `smartctl` exit status reports an old failure keeps its
+  temperature.
+- Critical limits of power and current sensors raise an alarm.
+- The CSV export puts every sample in the row of its own refresh.
 - hwmon now polls sysfs at the configured refresh interval. The previous
   `cockpit.file().watch()` approach never fired (sysfs attributes emit no
   inotify events), so the dashboard showed frozen values forever; teardown
@@ -29,6 +55,13 @@
   session stats); rows and formatters are memoized.
 
 ### Design
+- The page follows the look of Cockpit 375: its page and card styles and
+  PatternFly 6.7 components and colour tokens replace the custom ones.
+- One card per chip instead of repeating the chip and its source in every row;
+  highlights for every category on top; pinned sensors in a card of their own.
+- Refresh interval, unit, density and CSV export move to an options menu.
+- Complete Spanish, German and Brazilian Portuguese translations. Strings are
+  now extracted with the TypeScript parser, xgettext skipped whole files.
 - The sensor table is a responsive PatternFly `Table` (stacked layout on
   narrow screens); density maps to the PF compact variant.
 - Dark theme follows the Cockpit shell (`shell:style` + `cockpit-style`

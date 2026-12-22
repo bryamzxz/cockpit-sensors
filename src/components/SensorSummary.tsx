@@ -1,54 +1,60 @@
 import React from 'react';
-import { Card, CardBody, Gallery } from '@patternfly/react-core';
+import { Card, CardBody, CardTitle, Flex, FlexItem, Gallery } from '@patternfly/react-core';
 
+import { Sparkline } from './Sparkline';
+import { SensorValue } from './SensorValue';
+import type { TemperatureUnit } from '../hooks/useSensorPreferences';
+import { getHistory } from '../lib/historyStore';
+import { sensorPath, type SensorRowData } from '../lib/rows';
 import { _ } from '../utils/cockpit';
-import type { ThresholdState } from '../utils/thresholds';
 
-export interface SummaryStat {
-    label: string;
-    value: string;
-    unit?: string;
-    hint?: string;
-    severity?: ThresholdState;
+export interface Highlight {
+    title: string;
+    row: SensorRowData;
 }
 
-export interface SensorSummaryProps {
-    stats: SummaryStat[];
-    'aria-label'?: string;
+interface SensorSummaryProps {
+    highlights: Highlight[];
+    unit: TemperatureUnit;
+    /** Bumped whenever the history store records samples. */
+    historyVersion?: number;
 }
 
-export const SensorSummary: React.FC<SensorSummaryProps> = ({ stats, 'aria-label': ariaLabel }) => {
-    if (stats.length === 0) {
+/** The highest reading of each category, whatever category is open below. */
+export const SensorSummary: React.FC<SensorSummaryProps> = ({ highlights, unit }) => {
+    if (highlights.length === 0) {
         return null;
     }
 
     return (
-        <Gallery
-            hasGutter
-            minWidths={{ default: '220px' }}
-            className="sensor-summary"
-            aria-label={ariaLabel ?? _('Sensor highlights')}
-        >
-            {stats.map(stat => {
-                const severity = stat.severity ?? 'normal';
-                return (
-                    <Card
-                        isCompact
-                        key={stat.label}
-                        className={`sensor-summary__card--${severity}`}
-                        data-testid="sensor-summary-card"
-                    >
-                        <CardBody>
-                            <div className="sensor-summary__label">{stat.label}</div>
-                            <div className="sensor-summary__value">
-                                <span>{stat.value}</span>
-                                {stat.unit && <span className="sensor-summary__unit">{stat.unit}</span>}
-                            </div>
-                            {stat.hint && <div className="sensor-summary__hint">{stat.hint}</div>}
-                        </CardBody>
-                    </Card>
-                );
-            })}
+        <Gallery hasGutter className="sensor-summary" aria-label={_('Sensor highlights')}>
+            {highlights.map(({ title, row }) => (
+                <Card key={title} isCompact data-testid="sensor-summary-card">
+                    <CardTitle component="h2">{title}</CardTitle>
+                    <CardBody>
+                        <Flex
+                            justifyContent={{ default: 'justifyContentSpaceBetween' }}
+                            alignItems={{ default: 'alignItemsCenter' }}
+                            flexWrap={{ default: 'nowrap' }}
+                        >
+                            <FlexItem>
+                                <SensorValue reading={row.reading} threshold={row.threshold} unit={unit} />
+                            </FlexItem>
+                            <FlexItem>
+                                <Sparkline
+                                    data={getHistory(row.key)}
+                                    threshold={row.threshold}
+                                    unit={row.reading.unit}
+                                    preference={unit}
+                                    width={72}
+                                    height={32}
+                                />
+                            </FlexItem>
+                        </Flex>
+                        <div className="sensor-detail">{sensorPath(row)}</div>
+                    </CardBody>
+                </Card>
+            ))}
         </Gallery>
     );
 };

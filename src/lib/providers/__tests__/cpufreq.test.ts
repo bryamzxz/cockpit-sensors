@@ -21,6 +21,7 @@ describe('cpufreqProvider polling', () => {
         files = new Map([
             [FREQ_PATH(0), '3500000\n'],
             [FREQ_PATH(1), '2000000\n'],
+            ['/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq', '4900000\n'],
         ]);
         Object.defineProperty(globalThis, 'cockpit', {
             value: {
@@ -46,10 +47,12 @@ describe('cpufreqProvider polling', () => {
         await vi.advanceTimersByTimeAsync(0);
         const samples = lastSamples(onChange);
         expect(samples).toHaveLength(2);
-        expect(samples[0].label).toBe('Core 0');
+        expect(samples[0].label).toBe('CPU 0');
         expect(samples[0].value).toBeCloseTo(3500);
         expect(samples[1].value).toBeCloseTo(2000);
         expect(samples[0].unit).toBe('MHz');
+        expect(samples[0].category).toBe('frequency');
+        expect(samples[0].max).toBeCloseTo(4900);
 
         stop();
     });

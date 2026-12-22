@@ -43,6 +43,7 @@ export interface Cockpit {
     format(template: string, ...args: unknown[]): string;
     spawn(command: string[] | string, options?: CockpitSpawnOptions): CockpitSpawnProcess;
     file(path: string, options?: CockpitFileOptions): CockpitFileHandle;
+    permission(options: { admin: boolean }): { allowed: boolean | null };
 }
 
 declare global {

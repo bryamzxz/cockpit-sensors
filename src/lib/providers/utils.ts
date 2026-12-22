@@ -5,8 +5,8 @@
  * to reduce code duplication and ensure consistent behavior.
  */
 
-import type { Cockpit, CockpitSpawnError } from '../../types/cockpit';
-import { ProviderError } from './types';
+import type { Cockpit, CockpitSpawnError, CockpitSpawnOptions } from '../../types/cockpit';
+import { ProviderError, type SensorKind } from './types';
 
 /**
  * Default polling intervals for different provider types.
@@ -255,7 +255,9 @@ export const readFile = async (
     providerName: string,
 ): Promise<string | null> => {
     try {
-        const handle = cockpitInstance.file(path, { superuser: 'require' });
+        // Most sysfs attributes are world-readable: use administrative access
+        // when the session has it, but never demand it.
+        const handle = cockpitInstance.file(path, { superuser: 'try' });
         const content = await handle.read();
         handle.close();
         return content;
@@ -317,7 +319,7 @@ export const spawnText = async (
     providerName: string,
 ): Promise<string> => {
     try {
-        return await cockpitInstance.spawn(command, { superuser: 'require', err: 'out' });
+        return await cockpitInstance.spawn(command, { superuser: 'try', err: 'message' });
     } catch (error) {
         if (isPermissionDenied(error)) {
             throw new ProviderError(
@@ -336,12 +338,36 @@ export const spawnText = async (
 };
 
 /**
+ * Lists the paths matching a shell pattern, in natural order.
+ *
+ * Everything under /sys/class is a symlink with links back to its parent, so
+ * `find` either sees nothing or trips over the loops when told to follow them.
+ *
+ * @param pattern - Trusted glob, never built from external data
+ */
+export const listPaths = async (
+    cockpitInstance: Cockpit,
+    pattern: string,
+    providerName: string,
+): Promise<string[]> => {
+    const output = await spawnText(
+        cockpitInstance,
+        ['/bin/sh', '-c', `ls -dv ${pattern} 2>/dev/null; exit 0`],
+        providerName,
+    );
+    return output.split('\n')
+            .map(trim)
+            .filter(Boolean);
+};
+
+/**
  * Spawns a command and parses the JSON output.
  *
  * @param cockpitInstance - The Cockpit instance to use
  * @param command - The command to execute
  * @param providerName - Name of the provider (for error messages)
  * @param unavailableMessage - Message to use if command is not found
+ * @param superuser - 'require' for commands that only work as root
  * @returns The parsed JSON output
  * @throws {ProviderError} For permission denied, unavailable command, or unexpected errors
  */
@@ -350,9 +376,12 @@ export const spawnJson = async (
     command: string[],
     providerName: string,
     unavailableMessage: string,
+    superuser: CockpitSpawnOptions['superuser'] = 'require',
 ): Promise<unknown> => {
     try {
-        const output = await cockpitInstance.spawn(command, { superuser: 'require', err: 'out' });
+        // stderr must stay out of the output: a single unreadable sensor makes
+        // `sensors -j` print a warning that would otherwise break the JSON.
+        const output = await cockpitInstance.spawn(command, { superuser, err: 'message' });
         const trimmed = output.trim();
         if (!trimmed) {
             return {};
@@ -380,4 +409,44 @@ export const spawnJson = async (
             { cause: error instanceof Error ? error : undefined },
         );
     }
+};
+
+/** Temperatures at or beyond these values are "not set" markers, not limits. */
+const MIN_REAL_CELSIUS = -273;
+const MAX_REAL_CELSIUS = 1000;
+
+export interface SensorLimits {
+    min?: number;
+    max?: number;
+    critical?: number;
+}
+
+/**
+ * Drops limits the hardware never had programmed.
+ *
+ * Super I/O chips report min = max = 0 for every input whose limit registers
+ * were left untouched by the firmware, and NVMe drives report absolute zero or
+ * 65261 °C. Taking those at face value flags healthy sensors as out of range.
+ */
+export const usableLimits = (kind: SensorKind, limits: SensorLimits): SensorLimits => {
+    const { min, max, critical } = limits;
+
+    if (kind === 'temp') {
+        const isReal = (value: number | undefined) =>
+            value !== undefined && value > MIN_REAL_CELSIUS && value < MAX_REAL_CELSIUS;
+        return {
+            min: isReal(min) ? min : undefined,
+            max: isReal(max) && max !== 0 ? max : undefined,
+            critical: isReal(critical) && critical !== 0 ? critical : undefined,
+        };
+    }
+
+    const hasRange = max !== undefined && max !== 0 && max > (min ?? 0);
+    return {
+        // A zero minimum can never be crossed; for voltages it only means
+        // something as the lower end of a programmed range.
+        min: min !== undefined && (min !== 0 || hasRange) ? min : undefined,
+        max: hasRange ? max : undefined,
+        critical: critical !== undefined && critical !== 0 ? critical : undefined,
+    };
 };

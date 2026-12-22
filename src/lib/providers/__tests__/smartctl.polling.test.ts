@@ -58,6 +58,16 @@ describe('smartctlProvider polling', () => {
         stop();
     });
 
+    it('does not take the health bits of the exit status for a failure', async () => {
+        const stop = smartctlProvider.start(vi.fn(), { refreshIntervalMs: 10000 });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(deviceCommands[0].slice(0, 4)).toEqual([
+            '/bin/sh', '-c', 'smartctl "$@"; [ $? -ne 127 ] || exit 127', 'smartctl',
+        ]);
+        stop();
+    });
+
     it('queries devices without waking standby disks', async () => {
         const onChange = vi.fn();
         const stop = smartctlProvider.start(onChange, { refreshIntervalMs: 10000 });

@@ -83,22 +83,15 @@ export const convertTemperature = (raw?: number): number | undefined => {
 };
 
 export const buildSample = (device: NvmeDeviceInfo, temperature: number): SensorSample => {
-    const labelParts = [device.model ?? 'NVMe device'];
-    if (device.serial) {
-        labelParts.push(`#${device.serial}`);
-    }
-
-    const label = labelParts.join(' ');
-
     return {
         kind: 'temp',
         id: `${device.name}:temperature`,
-        label,
+        label: 'Temperature',
         value: temperature,
         unit: SENSOR_KIND_TO_UNIT.temp,
         chipId: device.name,
-        chipLabel: device.model ? `${device.model} (${device.name})` : device.name,
-        chipName: device.model ?? device.name,
+        chipLabel: device.model ?? device.name,
+        chipName: device.name,
     };
 };
 

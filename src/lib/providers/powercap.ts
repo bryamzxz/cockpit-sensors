@@ -17,6 +17,8 @@ interface RaplDomainState {
     id: string;
     path: string;
     label: string;
+    /** Top-level domain (CPU package) this one belongs to. */
+    packageId: string;
     powerPath?: string;
     energyPath?: string;
     maxEnergy?: number;
@@ -43,9 +45,9 @@ const buildSample = (domain: RaplDomainState, watts: number): SensorSample => ({
     label: domain.label,
     value: watts,
     unit: SENSOR_KIND_TO_UNIT.power,
-    chipId: domain.id,
-    chipLabel: domain.label,
-    chipName: domain.label,
+    chipId: domain.packageId,
+    chipLabel: domain.packageId,
+    chipName: domain.packageId,
     category: 'power',
 });
 
@@ -123,7 +125,8 @@ const listRaplDomains = async (cockpitInstance: Cockpit): Promise<RaplDomainStat
     const paths = rawList
             .split('\n')
             .map(entry => entry.trim())
-            .filter(Boolean);
+            .filter(Boolean)
+            .sort();
 
     const domains: RaplDomainState[] = [];
 
@@ -142,6 +145,9 @@ const listRaplDomains = async (cockpitInstance: Cockpit): Promise<RaplDomainStat
             id,
             path,
             label,
+            // intel-rapl:0:1 (uncore) is part of intel-rapl:0 (package-0)
+            packageId: id.split(':').slice(0, 2)
+                    .join(':'),
             energyPath: typeof energy === 'number' ? `${path}/energy_uj` : undefined,
             powerPath: typeof powerValue === 'number' ? `${path}/power_uw` : undefined,
             maxEnergy,
