@@ -5,7 +5,10 @@ on:
     branches: [ main ]
   pull_request:
   # used by cockpit-lib-update
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
 
 jobs:
   build:
@@ -14,6 +17,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Fetch Cockpit shared assets
         run: make pkg/lib
