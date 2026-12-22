@@ -1,123 +1,62 @@
 # Cockpit Sensors
 
-Cockpit Sensors is a [Cockpit](https://cockpit-project.org/) module that displays
-hardware telemetry collected from the host system. The frontend consumes
-standard Linux monitoring interfaces — `/sys/class/hwmon`, `sensors -j`
-(lm-sensors), `/sys/class/powercap` (Intel RAPL power draw), cpufreq,
-the i915 GPU frequency, `nvme smart-log` (nvme-cli) and `smartctl`
-(smartmontools) — and surfaces the available temperature, fan, voltage, power
-and frequency readings. The project ships a browser bundle that can be
-installed on any host running Cockpit and builds through a custom `build.js`
-pipeline powered by esbuild, React and PatternFly 6.
+A [Cockpit](https://cockpit-project.org/) page for the hardware sensors of the
+host: temperatures, fans, voltages, power draw and frequencies.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img alt="The Sensors page: highlights on top and one table per chip" src="docs/screenshot-light.png">
+</picture>
 
 > This repository is an actively maintained fork of
 > [ocristopfer/cockpit-sensors](https://github.com/ocristopfer/cockpit-sensors).
 
-## Hiding inputs that measure nothing
+## Features
 
-Super I/O chips report every input they have, connected or not: a floating
-thermistor input reads a constant 110 °C or -20 °C. Hide and rename them in the
-lm-sensors configuration, which this page honours:
+- One table or card per chip, with the current value, its limit, the minimum,
+  average and maximum of the session and a trend line.
+- The hottest sensor, the fastest fan, the highest power draw and the highest
+  frequency at a glance.
+- Warnings when a reading approaches or exceeds the limits the hardware reports.
+- Pin the sensors you care about to the top, and filter by chip or sensor.
+- Celsius or Fahrenheit, a refresh every 2, 5 or 10 seconds, and CSV export of
+  the session (up to 300 samples per sensor, kept in memory).
+- Light and dark themes, following Cockpit.
+- English, Spanish, German and Brazilian Portuguese.
 
-```
-# /etc/sensors.d/my-board.conf
-chip "nct6798-*"
-    ignore temp1
-    label fan2 "CPU fan"
-```
+The unit, the refresh interval and the pinned sensors are remembered in the
+browser.
 
-## Requirements
+| Key | Action |
+| --- | ------ |
+| `/` | Search |
+| `P` | Pause or resume |
+| `U` | Switch between °C and °F |
+| `V` | Switch between table and cards |
 
-- **Node.js 20.x** (the codebase is tested with Node 20; earlier versions are
-  not supported).
-- **npm 10** (ships with Node 20) with access to the public npm registry.
-- Optional but recommended: `make`, `gettext` and a working Cockpit instance for
-  integration tests.
+## Installation
 
-Bootstrap a working copy with the provided script, which fetches the pinned
-Cockpit shared library (`make pkg/lib`), installs dependencies and performs an
-initial build:
+Cockpit 361 or later is required.
 
-```bash
-./scripts/setup.sh
-```
-
-> ℹ️ The setup script prefers `npm ci` and falls back to `npm install && npm
-> dedupe` when the stricter command is not available. `pkg/lib` is pinned to a
-> specific Cockpit commit in the `Makefile`, so local builds match CI exactly.
-
-## Development workflow
-
-The project uses a handcrafted esbuild script (`build.js`) instead of Vite. The
-script compiles TypeScript, SCSS and static assets into `dist/`, optionally
-rebuilding when files change.
-
-| Task | Command |
-| ---- | ------- |
-| Rebuild the bundle in watch mode | `npm run dev`
-| Build the production bundle | `npm run build`
-| Run the Vitest suite with coverage | `npm run test`
-| Run ESLint over the repository | `npm run lint`
-| Run Stylelint over the stylesheets | `npm run stylelint`
-| Type-check without emitting | `npm run typecheck`
-
-After pulling updates run the maintenance helper to refresh dependencies only
-when `package-lock.json` changed and rebuild the bundle:
+On Debian or Ubuntu, install the package of the
+[latest release](https://github.com/bryamzxz/cockpit-sensors/releases/latest):
 
 ```bash
-./scripts/maint.sh
+curl -LO https://github.com/bryamzxz/cockpit-sensors/releases/latest/download/cockpit-sensors.deb
+sudo apt install ./cockpit-sensors.deb
 ```
 
-The script also refreshes the pinned Cockpit shared library through
-`make pkg/lib`. Continuous integration jobs can run `./scripts/setup.sh` for a
-clean install and `./scripts/maint.sh` for incremental builds without
-repeating expensive dependency work.
+Anywhere else, [build it](#development) and copy the result:
 
-### Building and watching
+```bash
+sudo mkdir -p /usr/share/cockpit/sensors
+sudo cp -r dist/. /usr/share/cockpit/sensors/
+```
 
-- `npm run build` executes `node ./build.js` once and writes the optimised
-  output to `dist/`.
-- `npm run dev` runs the same script with `--watch`. esbuild listens for
-  changes in `src/`, rebuilding the bundle incrementally. This
-  command does **not** start a dev server; open the bundle through Cockpit or
-  serve `dist/` with a static file server (for example, `npx serve dist` or
-  `python -m http.server --directory dist`) if you need to preview the module
-  in a browser outside of Cockpit.
+Reload Cockpit in the browser and open **Sensors** in the menu. There is no
+service to restart.
 
-### Automatic Cockpit library detection
-
-The build tooling automatically configures the Sass include path, so you no
-longer need to export `SASS_PATH` manually. When `npm run build` or
-`npm run dev` run, the helper checks the following locations in order and adds
-the directories that exist to the Sass loader and `SASS_PATH`:
-
-1. `process.env.COCKPIT_DIR`
-2. `../cockpit/pkg/lib` (a sibling checkout of the Cockpit repository)
-3. `pkg/lib` (the local Cockpit mirror within this repository)
-
-You can still override the include path by exporting `SASS_PATH` before running
-the scripts, in which case the tooling leaves your custom value untouched.
-
-### Data sources and graceful degradation
-
-At runtime the Sensors page evaluates the available telemetry backends in the
-following order:
-
-1. `/sys/class/hwmon` for direct kernel sensor exposure (polled at the
-   configured refresh interval).
-2. `sensors -j` from the lm-sensors package.
-3. `/sys/class/powercap` (Intel RAPL) for package/domain power draw.
-4. `nvme smart-log <device> -o json` from nvme-cli for NVMe device temperatures.
-5. `smartctl -i -A -n standby -j <device>` from smartmontools for SATA/SAS
-   drive temperatures (never wakes disks that are in standby; disk providers
-   poll at a slower fixed interval and cache the device scan).
-6. cpufreq (`scaling_cur_freq`) for per-core CPU frequencies.
-
-The first primary backend (hwmon, then lm-sensors) that reports data feeds the
-UI, while power, drive and frequency telemetry is always added as an extra
-source when available. If no backend is present, the page renders a banner with
-setup instructions and offers single-click copies of the recommended
-installation commands:
+The tools that do the reading are optional but recommended:
 
 ```bash
 # Fedora / RHEL / CentOS
@@ -126,66 +65,73 @@ sudo dnf install lm_sensors nvme-cli smartmontools && sudo sensors-detect --auto
 sudo apt install lm-sensors nvme-cli smartmontools && sudo sensors-detect --auto
 ```
 
-Commands are executed via `cockpit.spawn(..., { superuser: 'try' })`. Should the
-host require elevated permissions, the page displays a “Retry with privileges”
-call to action that re-triggers detection and prompts Cockpit to escalate.
+## Where the readings come from
 
-### Session analytics and export
+| Source | Readings |
+| ------ | -------- |
+| lm-sensors (`sensors`) | Every chip the kernel knows. The first choice: it honours your lm-sensors configuration |
+| `/sys/class/hwmon` | The same chips, on hosts without lm-sensors |
+| `/sys/class/powercap` | Power draw of the CPU package, cores and integrated GPU (Intel RAPL) |
+| cpufreq | Frequency of every logical CPU |
+| i915 | Actual frequency of Intel GPUs |
+| nvme-cli, smartmontools | Temperature of the drives the kernel does not expose. Sleeping disks are left asleep |
 
-The Sensors table keeps a short rolling history in memory for each detected
-sensor (up to 300 samples). The UI exposes per-session minimum/average/maximum
-stats, an inline sparkline trend and controls to highlight values approaching or
-exceeding the reported thresholds. Operators can pin high-priority sensors to
-the top, switch between Celsius and Fahrenheit without resetting the history,
-choose the polling interval (2/5/10 seconds) and export the captured timeline as
-CSV for offline analysis. All preferences persist via `localStorage` so that the
-page restores the previous state on reload.
+The page works without administrative access. The drives read through nvme-cli
+and smartmontools need it, and so does the power draw on most systems: turn it
+on in Cockpit to see them.
 
-## Installing the bundle in Cockpit
+If a source starts failing, its readings disappear, instead of staying frozen,
+and come back when it recovers.
 
-1. Build the project:
-   ```bash
-   npm run build
-   ```
-2. Copy the generated `dist/` directory to your Cockpit installation. On most
-   systems this is `/usr/share/cockpit/sensors`:
-   ```bash
-   sudo mkdir -p /usr/share/cockpit/sensors
-   sudo cp -r dist/* /usr/share/cockpit/sensors/
-   ```
-3. Refresh the Cockpit UI in your browser. The Sensors entry should now be
-   available in the navigation menu.
+### Hiding inputs that measure nothing
 
-To remove a development installation that was linked with `~/.local/share`,
-delete the directory or symlink:
+Super I/O chips report every input they have, connected or not: a floating
+thermistor input reads a constant 110 °C or -20 °C. Hide, rename or scale them
+in the lm-sensors configuration:
 
-```bash
-rm -rf ~/.local/share/cockpit/sensors
+```
+# /etc/sensors.d/my-board.conf
+chip "nct6798-*"
+    ignore temp1
+    label fan2 "CPU fan"
+    label in0 "Vcore"
+    compute in0 @*2, @/2
 ```
 
-## Testing and linting
+## Development
 
-- `npm run test` executes the full [Vitest](https://vitest.dev/) suite with
-  coverage gates. Use `npm run test:watch` for an interactive loop.
-- `npm run lint` runs ESLint using the repository configuration.
-- `npm run stylelint` checks the stylesheets (`stylelint:fix` autofixes).
-- `npm run typecheck` runs the TypeScript compiler without emitting.
+You need Node.js 20, npm, `make`, `git` and `gettext`.
 
-CI runs all four on every pull request; run them locally before sending
-changes for review or release.
+```bash
+./scripts/setup.sh    # fetch the Cockpit library, install dependencies, build
+make devel-install    # link dist/ into ~/.local/share/cockpit
+npm run dev           # rebuild on every change; reload Cockpit to see it
+```
+
+`make devel-uninstall` removes the link. After pulling changes,
+`./scripts/maint.sh` refreshes whatever is out of date.
+
+| Command | What it does |
+| ------- | ------------ |
+| `npm run build` | Build into `dist/`; `NODE_ENV=production` minifies it |
+| `npm run test` | Run the [Vitest](https://vitest.dev/) suite with coverage; `test:watch` for a loop |
+| `npm run lint` | ESLint |
+| `npm run stylelint` | Stylelint; `stylelint:fix` corrects what it can |
+| `npm run typecheck` | TypeScript, without emitting |
+
+CI runs all of them on every pull request.
+
+`pkg/lib` is the Cockpit shared library, pinned to a commit in the `Makefile`
+so that local builds match CI. Its styles come first from `COCKPIT_DIR`, if set,
+then from a checkout of Cockpit next to this one (`../cockpit`) and only then
+from `pkg/lib`.
 
 ## Releasing
 
-1. Ensure the Vitest suite and lint checks pass.
-2. Run `npm run build` to create the production bundle.
-3. Package and distribute `dist/` (for example as a tarball, Debian package or
-   RPM) through your preferred channels.
-
-For Cockpit packaging details refer to the [official documentation](https://cockpit-project.org/guide/latest/).
+Push a tag with the version number. GitHub Actions builds the tarball and the
+Debian package and attaches them to the release.
 
 ## Contributing
 
-Contributions are welcome! Please see our contributing guidelines:
-
-- [English](CONTRIBUTING_EN.md)
-- [Espa&ntilde;ol](CONTRIBUTING.md)
+Contributions are welcome: see the guidelines in
+[English](CONTRIBUTING_EN.md) or [Spanish](CONTRIBUTING.md).
