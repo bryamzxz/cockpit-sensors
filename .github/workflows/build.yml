@@ -4,6 +4,8 @@ on:
   push:
     branches: [ main ]
   pull_request:
+  # used by cockpit-lib-update
+  workflow_dispatch:
 
 jobs:
   build:

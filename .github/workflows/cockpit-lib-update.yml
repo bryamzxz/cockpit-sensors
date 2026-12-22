@@ -1,30 +1,60 @@
+# Once a month, propose moving pkg/lib to the latest Cockpit release.
+# There is one branch and at most one pull request, updated in place.
 name: cockpit-lib-update
 on:
   schedule:
-    - cron: '0 2 * * 4'
-  # can be run manually on https://github.com/cockpit-project/starter-kit/actions
+    - cron: '0 2 1 * *'
+  # can be run manually from the Actions tab
   workflow_dispatch:
+
+concurrency: cockpit-lib-update
+
 jobs:
   cockpit-lib-update:
     runs-on: ubuntu-latest
     permissions:
-      pull-requests: write
+      actions: write
       contents: write
+      pull-requests: write
+    env:
+      BRANCH: cockpit-lib-update
+      COCKPIT_URL: https://github.com/cockpit-project/cockpit.git
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Set up dependencies
-        run: |
-          sudo apt update
-          sudo apt install -y make
-
-      - name: Set up configuration and secrets
-        run: |
-          printf '[user]\n\tname = Cockpit Project\n\temail=cockpituous@gmail.com\n' > ~/.gitconfig
-          echo '${{ secrets.GITHUB_TOKEN }}' > ~/.config/github-token
-
       - name: Clone repository
         uses: actions/checkout@v4
 
-      - name: Run cockpit-lib-update
+      - name: Pin the latest Cockpit release
+        id: pin
         run: |
-          make bots
-          bots/cockpit-lib-update
+          # whole numbers only: 360.1 and the like are backports
+          release=$(git ls-remote --tags --refs "$COCKPIT_URL" | sed -nE 's|.*refs/tags/([0-9]+)$|\1|p' | sort -n | tail -n1)
+          commit=$(git ls-remote "$COCKPIT_URL" "refs/tags/$release^{}" | cut -f1)
+          [ "${#commit}" -eq 40 ]
+          sed -i "s/^COCKPIT_REPO_COMMIT = .*/COCKPIT_REPO_COMMIT = $commit # $release/" Makefile
+          if git diff --quiet; then
+            echo "Already at Cockpit $release" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "release=$release" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update the pull request
+        if: steps.pin.outputs.release
+        env:
+          TITLE: "Makefile: Update Cockpit lib to ${{ steps.pin.outputs.release }}"
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "$TITLE"
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -n "$pr" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$pr" -f title="$TITLE" --silent
+          else
+            gh pr create --head "$BRANCH" --base "$GITHUB_REF_NAME" --title "$TITLE" \
+              --body "Moves \`pkg/lib\` to the latest Cockpit release."
+          fi
+
+          # GitHub does not run the checks of a pull request opened by a workflow
+          gh workflow run build.yml --ref "$BRANCH"
