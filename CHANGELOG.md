@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.0 (unreleased)
+## Unreleased
 
 ### Added
 - Actual frequency of Intel GPUs (i915), next to the CPU ones.
@@ -29,6 +29,19 @@
   temperature.
 - Critical limits of power and current sensors raise an alarm.
 - The CSV export puts every sample in the row of its own refresh.
+
+### Design
+- The page follows the look of Cockpit 375: its page and card styles and
+  PatternFly 6.7 components and colour tokens replace the custom ones.
+- One card per chip instead of repeating the chip and its source in every row;
+  highlights for every category on top; pinned sensors in a card of their own.
+- Refresh interval, unit, density and CSV export move to an options menu.
+- Complete Spanish, German and Brazilian Portuguese translations. Strings are
+  now extracted with the TypeScript parser, xgettext skipped whole files.
+
+## 1.5.0 (2026-07-10)
+
+### Fixed
 - hwmon now polls sysfs at the configured refresh interval. The previous
   `cockpit.file().watch()` approach never fired (sysfs attributes emit no
   inotify events), so the dashboard showed frozen values forever; teardown
@@ -55,13 +68,6 @@
   session stats); rows and formatters are memoized.
 
 ### Design
-- The page follows the look of Cockpit 375: its page and card styles and
-  PatternFly 6.7 components and colour tokens replace the custom ones.
-- One card per chip instead of repeating the chip and its source in every row;
-  highlights for every category on top; pinned sensors in a card of their own.
-- Refresh interval, unit, density and CSV export move to an options menu.
-- Complete Spanish, German and Brazilian Portuguese translations. Strings are
-  now extracted with the TypeScript parser, xgettext skipped whole files.
 - The sensor table is a responsive PatternFly `Table` (stacked layout on
   narrow screens); density maps to the PF compact variant.
 - Dark theme follows the Cockpit shell (`shell:style` + `cockpit-style`
