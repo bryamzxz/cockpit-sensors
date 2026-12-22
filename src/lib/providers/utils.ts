@@ -337,11 +337,15 @@ export const spawnText = async (
     }
 };
 
+/** hwmon2 goes before hwmon10. */
+const NATURAL_ORDER = new Intl.Collator('en', { numeric: true });
+
 /**
  * Lists the paths matching a shell pattern, in natural order.
  *
  * Everything under /sys/class is a symlink with links back to its parent, so
  * `find` either sees nothing or trips over the loops when told to follow them.
+ * The order is ours: `ls -v` does not sort the same in every coreutils.
  *
  * @param pattern - Trusted glob, never built from external data
  */
@@ -352,12 +356,13 @@ export const listPaths = async (
 ): Promise<string[]> => {
     const output = await spawnText(
         cockpitInstance,
-        ['/bin/sh', '-c', `ls -dv ${pattern} 2>/dev/null; exit 0`],
+        ['/bin/sh', '-c', `ls -d ${pattern} 2>/dev/null; exit 0`],
         providerName,
     );
     return output.split('\n')
             .map(trim)
-            .filter(Boolean);
+            .filter(Boolean)
+            .sort((a, b) => NATURAL_ORDER.compare(a, b));
 };
 
 /**

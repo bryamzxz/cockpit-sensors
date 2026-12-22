@@ -220,6 +220,17 @@ describe('listPaths', () => {
     });
 });
 
+describe('listPaths order', () => {
+    it('does not depend on how ls sorts', async () => {
+        const spawn = vi.fn(() => Promise.resolve('/s/hwmon10/in0\n/s/hwmon2/temp10\n/s/hwmon2/temp9\n'));
+        const cockpit = { spawn } as unknown as Cockpit;
+
+        await expect(listPaths(cockpit, '/s/hwmon*/*', 'test')).resolves.toEqual([
+            '/s/hwmon2/temp9', '/s/hwmon2/temp10', '/s/hwmon10/in0',
+        ]);
+    });
+});
+
 describe('spawnJson', () => {
     it('keeps stderr out of the JSON', async () => {
         const spawn = vi.fn(() => Promise.resolve('{"a": 1}'));
