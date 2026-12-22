@@ -1,7 +1,7 @@
 {
   "name": "sensors",
   "description": "Cockpit module that displays hardware sensors: temperatures, fans, voltages and power",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
   "main": "index.js",
   "repository": "git@github.com:bryamzxz/cockpit-sensors.git",

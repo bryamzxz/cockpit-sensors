@@ -1,8 +1,8 @@
 Package: cockpit-sensors
 Name: Cockpit Sensors
 Description: Cockpit module that displays hardware sensors (temperatures, fans, voltages and power) reported by hwmon, lm-sensors, RAPL, NVMe and SMART.
-Author: bryamzxz <bryamestebanvargas@gmail.com>
-Maintainer: bryamzxz <bryamestebanvargas@gmail.com>
+Author: bryamzxz <42970238+bryamzxz@users.noreply.github.com>
+Maintainer: bryamzxz <42970238+bryamzxz@users.noreply.github.com>
 Version: %{VERSION}
 Depends: cockpit-bridge
 Recommends: lm-sensors, nvme-cli, smartmontools
