@@ -11,7 +11,7 @@
   </description>
   <extends>org.cockpit_project.cockpit</extends>
   <launchable type="cockpit-manifest">sensors</launchable>
-  <url type="homepage">https://github.com/ocristopfer/cockpit-sensors</url>
-  <url type="bugtracker">https://github.com/ocristopfer/cockpit-sensors/issues</url>
+  <url type="homepage">https://github.com/bryamzxz/cockpit-sensors</url>
+  <url type="bugtracker">https://github.com/bryamzxz/cockpit-sensors/issues</url>
   <update_contact>cockpit-devel_AT_lists.fedorahosted.org</update_contact>
 </component>

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 (2026-12-22)
 
 ### Added
 - Actual frequency of Intel GPUs (i915), next to the CPU ones.
