@@ -1,5 +1,6 @@
 # Once a month, propose moving pkg/lib to the latest Cockpit release.
-# There is one branch and at most one pull request, updated in place.
+# There is one branch and at most one pull request, updated in place and only
+# once the checks pass: GitHub does not run them for its own pull requests.
 name: cockpit-lib-update
 on:
   schedule:
@@ -9,17 +10,18 @@ on:
 
 concurrency: cockpit-lib-update
 
+env:
+  BRANCH: cockpit-lib-update
+  COCKPIT_URL: https://github.com/cockpit-project/cockpit.git
+
 jobs:
-  cockpit-lib-update:
+  pin:
     runs-on: ubuntu-latest
     permissions:
-      actions: write
       contents: write
-      pull-requests: write
-    env:
-      BRANCH: cockpit-lib-update
-      COCKPIT_URL: https://github.com/cockpit-project/cockpit.git
-      GH_TOKEN: ${{ github.token }}
+    outputs:
+      release: ${{ steps.pin.outputs.release }}
+      commit: ${{ steps.push.outputs.commit }}
     steps:
       - name: Clone repository
         uses: actions/checkout@v4
@@ -38,23 +40,45 @@ jobs:
             echo "release=$release" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Open or update the pull request
+      - name: Push the branch
+        id: push
         if: steps.pin.outputs.release
-        env:
-          TITLE: "Makefile: Update Cockpit lib to ${{ steps.pin.outputs.release }}"
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -am "$TITLE"
+          git commit -am "Makefile: Update Cockpit lib to ${{ steps.pin.outputs.release }}"
           git push --force origin "HEAD:refs/heads/$BRANCH"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+  build:
+    needs: pin
+    if: needs.pin.outputs.release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ needs.pin.outputs.commit }}
+
+  pull-request:
+    needs: [pin, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: "Makefile: Update Cockpit lib to ${{ needs.pin.outputs.release }}"
+      BODY: |
+        Moves `pkg/lib` to Cockpit ${{ needs.pin.outputs.release }}.
+
+        Lint, types, tests and build passed in [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+    steps:
+      - name: Open or update the pull request
+        run: |
           pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
           if [ -n "$pr" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$pr" -f title="$TITLE" --silent
+            gh api -X PATCH "repos/$GH_REPO/pulls/$pr" -f title="$TITLE" -f body="$BODY" --silent
           else
-            gh pr create --head "$BRANCH" --base "$GITHUB_REF_NAME" --title "$TITLE" \
-              --body "Moves \`pkg/lib\` to the latest Cockpit release."
+            gh pr create --head "$BRANCH" --base "$GITHUB_REF_NAME" --title "$TITLE" --body "$BODY"
           fi
-
-          # GitHub does not run the checks of a pull request opened by a workflow
-          gh workflow run build.yml --ref "$BRANCH"
