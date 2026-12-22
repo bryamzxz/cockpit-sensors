@@ -33,7 +33,7 @@ COCKPIT_REPO_FILES = \
 	$(NULL)
 
 COCKPIT_REPO_URL = https://github.com/cockpit-project/cockpit.git
-COCKPIT_REPO_COMMIT = b7de6156607a02d729eb5ed51b0ae618b1afab5c # 374
+COCKPIT_REPO_COMMIT = eef5145fe0caaf1a312ec8f3b5d300fb8a242a0b # 375
 
 
 $(COCKPIT_REPO_FILES): $(COCKPIT_REPO_STAMP)
