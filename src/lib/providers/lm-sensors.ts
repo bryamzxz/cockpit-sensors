@@ -14,6 +14,7 @@ import {
     isRecord,
     spawnJson,
     startPollingInterval,
+    usableLimits,
     POLLING_INTERVALS,
 } from './utils';
 
@@ -44,6 +45,13 @@ const sensorKindForKey = (key: string): SensorKind => {
     }
 };
 
+/** Units of the features that have no category of their own. */
+const OTHER_UNITS: Record<string, string> = {
+    curr: 'A',
+    energy: 'J',
+    humidity: '%',
+};
+
 const prettifyLabel = (label: string): string => {
     const trimmed = label.trim();
     if (/^package id\s*\d+$/i.test(trimmed)) {
@@ -65,6 +73,7 @@ const readSensorsJson = (cockpitInstance: Cockpit): Promise<unknown> =>
         ['sensors', '-jA'],
         PROVIDER_NAME,
         'lm-sensors utility is not available on this system',
+        'try',
     );
 
 const buildSample = (
@@ -91,21 +100,21 @@ const buildSample = (
             ? labelCandidate.trim()
             : fallbackLabel) ?? baseKey;
 
-    const min = coerceNumber(featureRecord[`${baseKey}_min`] ?? featureRecord[`${baseKey}_low`]);
-    const max = coerceNumber(
-        featureRecord[`${baseKey}_max`] ?? featureRecord[`${baseKey}_high`] ?? featureRecord[`${baseKey}_crit`],
-    );
-    const critical = coerceNumber(featureRecord[`${baseKey}_crit`]);
+    const limits = usableLimits(kind, {
+        min: coerceNumber(featureRecord[`${baseKey}_min`] ?? featureRecord[`${baseKey}_low`]),
+        max: coerceNumber(
+            featureRecord[`${baseKey}_max`] ?? featureRecord[`${baseKey}_high`] ?? featureRecord[`${baseKey}_crit`],
+        ),
+        critical: coerceNumber(featureRecord[`${baseKey}_crit`]),
+    });
 
     return {
         kind,
         id: `${chipId}:${baseKey}`,
         label: prettifyLabel(label),
         value: input,
-        min,
-        max,
-        critical,
-        unit: SENSOR_KIND_TO_UNIT[kind],
+        ...limits,
+        unit: SENSOR_KIND_TO_UNIT[kind] ?? OTHER_UNITS[baseKey.replace(/\d+$/, '')],
         chipId,
         chipLabel,
         chipName: chipId,

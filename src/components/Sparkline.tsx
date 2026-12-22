@@ -1,9 +1,11 @@
 import React from 'react';
 import './Sparkline.scss';
 
+import type { TemperatureUnit } from '../hooks/useSensorPreferences';
 import type { Sample } from '../lib/history';
 import type { ThresholdState } from '../utils/thresholds';
 import { _, format } from '../utils/cockpit';
+import { formatWithUnit } from '../utils/units';
 
 export interface SparklineProps {
     data: Sample[];
@@ -11,19 +13,19 @@ export interface SparklineProps {
     height?: number;
     threshold?: ThresholdState;
     unit?: string;
-    /** When true, render a subtle area fill below the trace. */
-    area?: boolean;
-    /** Optional threshold marker (e.g. high/critical) drawn as a horizontal guide. */
-    thresholdLine?: number;
+    preference?: TemperatureUnit;
 }
 
-const DEFAULT_WIDTH = 156;
-const DEFAULT_HEIGHT = 40;
+const DEFAULT_WIDTH = 140;
+const DEFAULT_HEIGHT = 28;
+const INSET = 2;
 
-const formatTooltipValue = (value: number, unit?: string): string => {
-    const formatted = Math.abs(value) < 10 ? value.toFixed(2) : value.toFixed(1);
-    return unit ? `${formatted} ${unit}` : formatted;
-};
+/**
+ * Smallest vertical span per unit: jitter of a stable sensor must read as a
+ * flat line, not as full-amplitude waves.
+ */
+const MIN_SPAN: Record<string, number> = { V: 0.1, RPM: 200, MHz: 400 };
+const DEFAULT_MIN_SPAN = 4;
 
 export const Sparkline: React.FC<SparklineProps> = ({
     data,
@@ -31,159 +33,58 @@ export const Sparkline: React.FC<SparklineProps> = ({
     height = DEFAULT_HEIGHT,
     threshold = 'normal',
     unit,
-    area = true,
-    thresholdLine,
+    preference = 'C',
 }) => {
-    const reactId = React.useId();
-    const gradientId = `sensor-spark-${reactId.replace(/[:]/g, '-')}`;
+    const [hoverIndex, setHoverIndex] = React.useState<number | null>(null);
 
-    const [hover, setHover] = React.useState<{ x: number; y: number; value: number } | null>(null);
-    const svgRef = React.useRef<SVGSVGElement>(null);
-
-    if (data.length === 0) {
-        return (
-            <svg
-                role="img"
-                className="sensor-sparkline sensor-sparkline--empty"
-                width={width}
-                height={height}
-                aria-hidden="true"
-            >
-                <line
-                    className="sensor-sparkline__baseline"
-                    x1={1}
-                    x2={width - 1}
-                    y1={height / 2}
-                    y2={height / 2}
-                />
-            </svg>
-        );
+    if (data.length < 2) {
+        return <svg className="sensor-sparkline" width={width} height={height} aria-hidden="true" />;
     }
 
     const values = data.map(sample => sample.v);
-    const dataMin = Math.min(...values);
-    const dataMax = Math.max(...values);
-    // Enforce a minimum vertical span so a stable sensor with ±0.3 units of
-    // jitter reads as a flat line instead of full-amplitude waves.
-    const MIN_SPAN = 2;
-    const rawSpan = dataMax - dataMin;
-    const padding = Math.max(rawSpan * 0.15, (MIN_SPAN - rawSpan) / 2, 0.25);
-    const min = dataMin - padding;
-    const max = dataMax + padding;
-    const range = max - min || 1;
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    const span = Math.max(high - low, (unit && MIN_SPAN[unit]) || DEFAULT_MIN_SPAN);
+    const bottom = (low + high - span) / 2;
 
-    const inset = 1.5;
-    const drawableHeight = height - inset * 2;
-    const drawableWidth = width - inset * 2;
+    const xOf = (index: number) => INSET + (index / (data.length - 1)) * (width - INSET * 2);
+    const yOf = (value: number) => height - INSET - ((value - bottom) / span) * (height - INSET * 2);
 
-    const xForIndex = (index: number) =>
-        (index / Math.max(data.length - 1, 1)) * drawableWidth + inset;
-    const yForValue = (value: number) =>
-        height - inset - ((value - min) / range) * drawableHeight;
-
-    const points = data
-            .map((sample, index) => `${xForIndex(index).toFixed(2)},${yForValue(sample.v).toFixed(2)}`)
-            .join(' ');
-
-    const areaPath = (() => {
-        if (!area || data.length < 2) {
-            return null;
-        }
-
-        const first = `${xForIndex(0).toFixed(2)},${yForValue(data[0].v).toFixed(2)}`;
-        const last = `${xForIndex(data.length - 1).toFixed(2)},${yForValue(data[data.length - 1].v).toFixed(2)}`;
-        const middle = data
-                .slice(1, -1)
-                .map((sample, index) => `${xForIndex(index + 1).toFixed(2)},${yForValue(sample.v).toFixed(2)}`)
-                .join(' ');
-
-        const lineSegments = [first, middle, last].filter(Boolean).join(' ');
-        return `M${inset.toFixed(2)},${(height - inset).toFixed(2)} L${lineSegments} L${(width - inset).toFixed(2)},${(height - inset).toFixed(2)} Z`;
-    })();
+    const points = values.map((value, index) => `${xOf(index).toFixed(1)},${yOf(value).toFixed(1)}`);
+    const area = `M${xOf(0).toFixed(1)},${height} L${points.join(' L')} L${xOf(data.length - 1).toFixed(1)},${height} Z`;
 
     const handlePointerMove: React.PointerEventHandler<SVGSVGElement> = event => {
-        const svg = svgRef.current;
-        if (!svg) {
-            return;
-        }
-
-        const rect = svg.getBoundingClientRect();
-        const localX = event.clientX - rect.left;
-        const ratio = Math.max(0, Math.min(1, (localX - inset) / drawableWidth));
-        const index = Math.round(ratio * (data.length - 1));
-        const sample = data[index];
-
-        if (!sample) {
-            setHover(null);
-            return;
-        }
-
-        setHover({
-            x: xForIndex(index),
-            y: yForValue(sample.v),
-            value: sample.v,
-        });
+        const { left } = event.currentTarget.getBoundingClientRect();
+        const ratio = (event.clientX - left - INSET) / (width - INSET * 2);
+        setHoverIndex(Math.round(Math.max(0, Math.min(1, ratio)) * (data.length - 1)));
     };
 
-    const handlePointerLeave = () => setHover(null);
-
-    const thresholdY =
-        typeof thresholdLine === 'number' && Number.isFinite(thresholdLine) && thresholdLine >= min && thresholdLine <= max
-            ? yForValue(thresholdLine)
-            : null;
+    // The buffer may have been pruned since the pointer moved
+    const hovered = hoverIndex === null ? undefined : data[hoverIndex];
 
     return (
         <svg
-            ref={svgRef}
             role="img"
-            className={`sensor-sparkline sensor-sparkline--${threshold}`}
+            className="sensor-sparkline"
+            data-threshold={threshold}
             width={width}
             height={height}
             aria-label={format(_('Trend with $0 samples'), data.length)}
             onPointerMove={handlePointerMove}
-            onPointerLeave={handlePointerLeave}
+            onPointerLeave={() => setHoverIndex(null)}
         >
-            <defs>
-                <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" className="sensor-sparkline__gradient-top" />
-                    <stop offset="100%" className="sensor-sparkline__gradient-bottom" />
-                </linearGradient>
-            </defs>
-            <line
-                className="sensor-sparkline__baseline"
-                x1={1}
-                x2={width - 1}
-                y1={height - inset}
-                y2={height - inset}
-            />
-            {thresholdY !== null && (
-                <line
-                    className="sensor-sparkline__threshold"
-                    x1={1}
-                    x2={width - 1}
-                    y1={thresholdY}
-                    y2={thresholdY}
-                />
-            )}
-            {areaPath && <path d={areaPath} className="sensor-sparkline__area" fill={`url(#${gradientId})`} />}
-            <polyline points={points} vectorEffect="non-scaling-stroke" />
-            {hover && (
+            <path className="sensor-sparkline__area" d={area} />
+            <polyline className="sensor-sparkline__line" points={points.join(' ')} />
+            {hovered && hoverIndex !== null && (
                 <>
-                    <line
-                        className="sensor-sparkline__cursor"
-                        x1={hover.x}
-                        x2={hover.x}
-                        y1={inset}
-                        y2={height - inset}
-                    />
-                    <circle cx={hover.x} cy={hover.y} r={3} className="sensor-sparkline__dot" />
+                    <circle className="sensor-sparkline__dot" cx={xOf(hoverIndex)} cy={yOf(hovered.v)} r={3} />
                     <text
                         className="sensor-sparkline__tooltip"
-                        x={Math.min(Math.max(hover.x, 22), width - 22)}
-                        y={hover.y - 6 < 10 ? hover.y + 14 : hover.y - 6}
+                        x={Math.min(Math.max(xOf(hoverIndex), 28), width - 28)}
+                        y={yOf(hovered.v) < 16 ? height - 2 : 10}
                         textAnchor="middle"
                     >
-                        {formatTooltipValue(hover.value, unit)}
+                        {formatWithUnit(hovered.v, unit, preference)}
                     </text>
                 </>
             )}

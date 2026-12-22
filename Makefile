@@ -33,7 +33,7 @@ COCKPIT_REPO_FILES = \
 	$(NULL)
 
 COCKPIT_REPO_URL = https://github.com/cockpit-project/cockpit.git
-COCKPIT_REPO_COMMIT = 47108e2f8ecac3cd71fb3372193dd0f9c0fba7b3 # 364 + 95 commits
+COCKPIT_REPO_COMMIT = eef5145fe0caaf1a312ec8f3b5d300fb8a242a0b # 375
 
 
 $(COCKPIT_REPO_FILES): $(COCKPIT_REPO_STAMP)
@@ -49,15 +49,9 @@ $(COCKPIT_REPO_STAMP): Makefile
 
 LINGUAS=$(basename $(notdir $(wildcard po/*.po)))
 
-po/$(PACKAGE_NAME).js.pot:
-	xgettext --default-domain=$(PACKAGE_NAME) --output=$@ --language=JavaScript --keyword= \
-		--add-comments=Translators: \
-		--keyword=_:1,1t --keyword=_:1c,2,2t --keyword=C_:1c,2 \
-		--keyword=N_ --keyword=NC_:1c,2 \
-		--keyword=gettext:1,1t --keyword=gettext:1c,2,2t \
-		--keyword=ngettext:1,2,3t --keyword=ngettext:1c,2,3,4t \
-                --keyword=gettextCatalog.getString:1,3c --keyword=gettextCatalog.getPlural:2,3,4c \
-                --from-code=UTF-8 $$(find src/ -type f \( -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' \))
+# xgettext reads the generics of TypeScript as JSX and drops the rest of the file
+po/$(PACKAGE_NAME).js.pot: $(NODE_MODULES_TEST)
+	node build-tools/extract-strings.js $@ $$(find src/ -type f -name '*.ts' -o -type f -name '*.tsx' | grep -v __)
 
 po/$(PACKAGE_NAME).html.pot: $(NODE_MODULES_TEST) $(COCKPIT_REPO_STAMP)
 	pkg/lib/html2po -o $@ $$(find src -name '*.html')

@@ -46,8 +46,13 @@ describe('historyStore', () => {
         recordSamples(makeGroups(42), 4000);
 
         vi.advanceTimersByTime(200);
-        expect(recordSamples(makeGroups(42.5), 4000)).toBe(false);
+        expect(recordSamples(makeGroups(42), 4000)).toBe(false);
         expect(getHistory(KEY)).toHaveLength(1);
+
+        // A fresher value within the window replaces the stale one
+        expect(recordSamples(makeGroups(42.5), 4000)).toBe(true);
+        expect(getHistory(KEY)).toHaveLength(1);
+        expect(getHistory(KEY)[0].v).toBe(42.5);
 
         vi.advanceTimersByTime(4000);
         expect(recordSamples(makeGroups(43), 4000)).toBe(true);
@@ -60,7 +65,7 @@ describe('historyStore', () => {
         expect(getHistory(KEY)).toHaveLength(0);
     });
 
-    it('prunes buffers for readings that disappeared', () => {
+    it('keeps the history of a sensor through a gap and forgets it later', () => {
         recordSamples(makeGroups(42));
 
         const otherGroups: SensorChipGroup[] = [
@@ -76,8 +81,12 @@ describe('historyStore', () => {
 
         vi.advanceTimersByTime(5000);
         expect(recordSamples(otherGroups)).toBe(true);
+        expect(getHistory(KEY)).toHaveLength(1);
+
+        vi.advanceTimersByTime(5 * 60 * 1000);
+        expect(recordSamples(otherGroups)).toBe(true);
         expect(getHistory(KEY)).toHaveLength(0);
-        expect(getHistory(historyKeyFor('chip1:fan', 'fan1'))).toHaveLength(1);
+        expect(getHistory(historyKeyFor('chip1:fan', 'fan1'))).toHaveLength(2);
     });
 
     it('clears every buffer', () => {

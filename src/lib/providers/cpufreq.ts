@@ -75,20 +75,25 @@ export const discoverCoreIndices = async (cockpitInstance: Cockpit): Promise<num
 };
 
 /**
- * Builds a SensorSample for a single CPU core frequency reading.
+ * Builds a SensorSample for the frequency of a single logical CPU.
  *
- * @param coreIndex - Zero-based core index
+ * @param coreIndex - Zero-based logical CPU number
  * @param freqMhz - Current frequency in MHz
+ * @param maxMhz - Highest frequency the CPU can reach, in MHz
  */
-export const buildCoreSample = (coreIndex: number, freqMhz: number): SensorSample => ({
+export const buildCoreSample = (coreIndex: number, freqMhz: number, maxMhz?: number): SensorSample => ({
     kind: 'other',
-    id: `cpu-cpufreq:core${coreIndex}`,
-    label: `Core ${coreIndex}`,
+    category: 'frequency',
+    id: `cpufreq:cpu${coreIndex}`,
+    // These are logical CPUs (threads); "Core N" would clash with the
+    // physical core numbers coretemp uses.
+    label: `CPU ${coreIndex}`,
     value: freqMhz,
+    max: maxMhz,
     unit: 'MHz',
-    chipId: 'cpu-cpufreq',
-    chipLabel: 'CPU Frequency',
-    chipName: 'CPU Frequency',
+    chipId: 'cpufreq',
+    chipLabel: 'cpufreq',
+    chipName: 'cpufreq',
 });
 
 export class CpuFreqProvider implements Provider {
@@ -110,6 +115,7 @@ export class CpuFreqProvider implements Provider {
         let disposed = false;
         let stopInterval: (() => void) | undefined;
         let coreIndices: number[] = [];
+        let maxima: Array<number | undefined> = [];
 
         const poll = async () => {
             if (disposed) {
@@ -128,7 +134,7 @@ export class CpuFreqProvider implements Provider {
                 coreIndices.forEach((index, position) => {
                     const freqMhz = frequencies[position];
                     if (typeof freqMhz === 'number') {
-                        samples.push(buildCoreSample(index, freqMhz));
+                        samples.push(buildCoreSample(index, freqMhz, maxima[position]));
                     }
                 });
 
@@ -163,6 +169,13 @@ export class CpuFreqProvider implements Provider {
                     onChange([]);
                     return;
                 }
+
+                maxima = await Promise.all(coreIndices.map(index =>
+                    readCpufreqNumber(
+                        cockpitInstance,
+                        `${CPUFREQ_ROOT}/cpu${index}/cpufreq/cpuinfo_max_freq`,
+                        KHZ_TO_MHZ,
+                    )));
 
                 await poll();
                 if (disposed) {

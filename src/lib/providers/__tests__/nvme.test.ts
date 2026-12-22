@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { convertTemperature, buildSample, NvmeDeviceInfo } from '../nvme';
+import { convertTemperature, buildSample } from '../nvme';
 
 describe('convertTemperature', () => {
     it('returns undefined for non-number values', () => {
@@ -32,57 +32,22 @@ describe('convertTemperature', () => {
 });
 
 describe('buildSample', () => {
-    it('builds sample with model and serial', () => {
-        const device: NvmeDeviceInfo = {
-            name: '/dev/nvme0',
-            model: 'Samsung 970 EVO Plus',
-            serial: 'S4EWNX0R123456',
-        };
+    it('titles the drive by its model and keeps the path as its name', () => {
+        const sample = buildSample({ name: '/dev/x0', model: 'PNY CS900', serial: 'S123' }, 42);
 
-        const sample = buildSample(device, 42);
-
-        expect(sample.kind).toBe('temp');
-        expect(sample.id).toBe('/dev/nvme0:temperature');
-        expect(sample.label).toBe('Samsung 970 EVO Plus #S4EWNX0R123456');
-        expect(sample.value).toBe(42);
-        expect(sample.unit).toBe('°C');
-        expect(sample.chipId).toBe('/dev/nvme0');
-        expect(sample.chipLabel).toBe('Samsung 970 EVO Plus (/dev/nvme0)');
-        expect(sample.chipName).toBe('Samsung 970 EVO Plus');
+        expect(sample).toMatchObject({
+            kind: 'temp',
+            id: '/dev/x0:temperature',
+            label: 'Temperature',
+            value: 42,
+            unit: '°C',
+            chipId: '/dev/x0',
+            chipLabel: 'PNY CS900',
+            chipName: '/dev/x0',
+        });
     });
 
-    it('builds sample without serial', () => {
-        const device: NvmeDeviceInfo = {
-            name: '/dev/nvme1',
-            model: 'WD Black SN850',
-        };
-
-        const sample = buildSample(device, 55);
-
-        expect(sample.label).toBe('WD Black SN850');
-        expect(sample.chipLabel).toBe('WD Black SN850 (/dev/nvme1)');
-    });
-
-    it('builds sample without model', () => {
-        const device: NvmeDeviceInfo = {
-            name: '/dev/nvme2',
-        };
-
-        const sample = buildSample(device, 38);
-
-        expect(sample.label).toBe('NVMe device');
-        expect(sample.chipLabel).toBe('/dev/nvme2');
-        expect(sample.chipName).toBe('/dev/nvme2');
-    });
-
-    it('builds sample without model but with serial', () => {
-        const device: NvmeDeviceInfo = {
-            name: '/dev/nvme3',
-            serial: 'ABC123',
-        };
-
-        const sample = buildSample(device, 40);
-
-        expect(sample.label).toBe('NVMe device #ABC123');
+    it('falls back to the path when the model is unknown', () => {
+        expect(buildSample({ name: '/dev/x1' }, 38).chipLabel).toBe('/dev/x1');
     });
 });

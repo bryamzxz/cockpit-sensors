@@ -47,12 +47,23 @@ interface SmartctlDeviceData {
     };
 }
 
-/** Wrapper for spawnJson with smartctl provider configuration */
-const runJsonCommand = (cockpitInstance: Cockpit, command: string[]): Promise<unknown> =>
-    spawnJson(cockpitInstance, command, PROVIDER_NAME, UNAVAILABLE_MESSAGE);
+/**
+ * The exit status of smartctl also carries the health of the disk (an attribute
+ * that once failed, errors in its log…), with a perfectly good JSON on stdout.
+ * Only 127, a missing command, is an error for us.
+ */
+const RUN_SMARTCTL = 'smartctl "$@"; [ $? -ne 127 ] || exit 127';
+
+const runSmartctl = (cockpitInstance: Cockpit, args: string[]): Promise<unknown> =>
+    spawnJson(
+        cockpitInstance,
+        ['/bin/sh', '-c', RUN_SMARTCTL, 'smartctl', ...args],
+        PROVIDER_NAME,
+        UNAVAILABLE_MESSAGE,
+    );
 
 const listSmartctlDevices = async (cockpitInstance: Cockpit): Promise<SmartctlDeviceInfo[]> => {
-    const payload = await runJsonCommand(cockpitInstance, ['smartctl', '--scan', '-j']);
+    const payload = await runSmartctl(cockpitInstance, ['--scan', '-j']);
     if (!isRecord(payload)) {
         return [];
     }
@@ -84,7 +95,7 @@ const listSmartctlDevices = async (cockpitInstance: Cockpit): Promise<SmartctlDe
 const readDeviceData = async (cockpitInstance: Cockpit, devicePath: string): Promise<SmartctlDeviceData> => {
     // -i for device info, -A for attributes; -n standby avoids spinning up
     // disks that are sleeping just to read their temperature.
-    const payload = await runJsonCommand(cockpitInstance, ['smartctl', '-i', '-A', '-n', 'standby', '-j', devicePath]);
+    const payload = await runSmartctl(cockpitInstance, ['-i', '-A', '-n', 'standby', '-j', devicePath]);
     if (!isRecord(payload)) {
         return {};
     }
@@ -110,9 +121,11 @@ export const extractTemperature = (data: SmartctlDeviceData): number | undefined
 
     // Try attribute 194 (Temperature_Celsius) first, then 190 (Airflow_Temperature_Cel)
     for (const attrId of [194, 190]) {
-        const attr = table.find(a => a.id === attrId);
-        if (attr?.value !== undefined && Number.isFinite(attr.value)) {
-            return attr.value;
+        // The normalised value is a health score (often 100 - °C); the reading
+        // is the low byte of the raw value, the rest packs min/max history.
+        const raw = table.find(a => a.id === attrId)?.raw?.value;
+        if (raw !== undefined && Number.isFinite(raw)) {
+            return raw % 256;
         }
     }
 
@@ -120,22 +133,15 @@ export const extractTemperature = (data: SmartctlDeviceData): number | undefined
 };
 
 export const buildSample = (device: SmartctlDeviceInfo, temperature: number): SensorSample => {
-    const labelParts = [device.model ?? 'SATA device'];
-    if (device.serial) {
-        labelParts.push(`#${device.serial}`);
-    }
-
-    const label = labelParts.join(' ');
-
     return {
         kind: 'temp',
         id: `${device.name}:temperature`,
-        label,
+        label: 'Temperature',
         value: temperature,
         unit: SENSOR_KIND_TO_UNIT.temp,
         chipId: device.name,
-        chipLabel: device.model ? `${device.model} (${device.name})` : device.name,
-        chipName: device.model ?? device.name,
+        chipLabel: device.model ?? device.name,
+        chipName: device.name,
     };
 };
 

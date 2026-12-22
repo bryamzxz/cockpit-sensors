@@ -1,483 +1,118 @@
+// Cockpit's own fonts, page and card styles, from pkg/lib
+@use "patternfly/patternfly-6-cockpit";
 @use "page";
+@use "ct-card";
+@use "global-variables" as *;
 
-html,
-body,
-#app {
-    block-size: 100%;
+// Two sections in a row must not double their padding (as in Cockpit's Metrics)
+.pf-v6-c-page__main-section + .pf-v6-c-page__main-section {
+  padding-block-start: 0;
 }
 
-body {
-    margin: 0;
-    background: var(--pf-t--global--background--color--primary--default, var(--pf-v6-global--BackgroundColor--100));
-}
-
-:root {
-    --sensor-sparkline-stroke: var(--pf-t--global--color--brand--default, var(--pf-v6-global--primary-color--100));
-    --sensor-sparkline-axis: var(--pf-t--global--border--color--default, var(--pf-v6-global--BorderColor--100));
-    --sensor-sparkline-warning: var(--pf-t--global--icon--color--status--warning--default, var(--pf-v6-global--warning-color--100));
-    --sensor-sparkline-danger: var(--pf-t--global--icon--color--status--danger--default, var(--pf-v6-global--danger-color--100));
-    --sensor-sparkline-normal: var(--pf-t--global--icon--color--status--info--default, var(--pf-v6-global--info-color--100));
-
-    --sensor-card-radius: var(--pf-t--global--border--radius--medium, 6px);
-    --sensor-border: var(--pf-t--global--border--color--default, rgb(0 0 0 / 12%));
-    --sensor-text-muted: var(--pf-t--global--text--color--subtle, var(--pf-v6-global--Color--200));
-    --sensor-bg-surface: var(--pf-t--global--background--color--secondary--default, transparent);
-    --sensor-bg-hover: var(--pf-t--global--background--color--action--plain--hover, rgb(0 0 0 / 4%));
-}
-
-.pf-v6-theme-dark {
-    --sensor-bg-hover: rgb(255 255 255 / 4%);
-}
-
-/* ---------- Page chrome ----------
-   The page layout (height, scrolling) is delegated to PatternFly's <Page>
-   component. We only style the inner PageSection blocks here. */
-.sensor-app__hero {
-    padding: var(--pf-t--global--spacer--lg, 1rem) var(--pf-t--global--spacer--xl, 1.5rem);
-    border-block-end: 1px solid var(--sensor-border);
-    display: flex;
-    flex-direction: column;
-    gap: var(--pf-t--global--spacer--md, 0.75rem);
-    background: linear-gradient(180deg,
-        var(--pf-t--global--background--color--primary--default, transparent) 0%,
-        var(--sensor-bg-surface) 100%);
-}
-
-.sensor-app__hero-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--pf-t--global--spacer--md, 0.75rem);
-}
-
-.sensor-app__title-block {
-    display: flex;
-    flex-direction: column;
-    gap: var(--pf-t--global--spacer--xs, 0.25rem);
-}
-
-.sensor-app__title-row {
+.sensor-header {
+  .pf-v6-c-button__text {
     display: flex;
     align-items: center;
-    gap: var(--pf-t--global--spacer--sm, 0.5rem);
+    gap: var(--pf-t--global--spacer--xs);
+  }
+
+  &__count {
+    color: var(--pf-t--global--text--color--subtle);
+  }
+
+  // PatternFly scrolls long subnavs sideways; Cockpit's Services page wraps them
+  .pf-m-subnav {
+    --pf-v6-c-nav--m-horizontal--m-subnav--BorderRadius: var(--pf-t--global--border--radius--200);
+
+    .pf-v6-c-nav__list {
+      flex-wrap: wrap;
+    }
+  }
 }
 
-.sensor-app__title {
-    margin: 0;
-    font-size: var(--pf-t--global--font--size--2xl, 1.5rem);
-    font-weight: var(--pf-t--global--font--weight--heading--default, 700);
+.sensor-detail {
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--sm);
+  font-weight: var(--pf-t--global--font--weight--body--default);
 }
 
-.sensor-app__subtitle {
-    margin: 0;
-    color: var(--sensor-text-muted);
-    font-size: var(--pf-t--global--font--size--sm, 0.875rem);
-}
+.sensor-value {
+  white-space: nowrap;
 
-.sensor-app__meta {
-    display: flex;
-    align-items: center;
-    gap: var(--pf-t--global--spacer--sm, 0.5rem);
-    flex-wrap: wrap;
-}
+  &__unit {
+    color: var(--pf-t--global--text--color--subtle);
+  }
 
-.sensor-app__updated {
-    color: var(--sensor-text-muted);
-    font-size: var(--pf-t--global--font--size--sm, 0.875rem);
-    font-variant-numeric: tabular-nums;
-}
+  .pf-v6-c-icon {
+    margin-inline-start: var(--pf-t--global--spacer--xs);
+  }
 
-.sensor-app__shortcuts {
-    color: var(--sensor-text-muted);
-    font-size: var(--pf-t--global--font--size--xs, 0.75rem);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 1rem;
-    align-items: center;
-}
-
-.sensor-app__shortcuts kbd {
-    display: inline-block;
-    min-inline-size: 1.25rem;
-    padding-inline: 0.4rem;
-    padding-block: 0.05rem;
-    margin-inline-end: 0.25rem;
-    font-family: var(--pf-t--global--font--family--mono, ui-monospace, monospace);
-    font-size: 0.7rem;
-    border: 1px solid var(--sensor-border);
-    border-radius: 4px;
-    background: var(--sensor-bg-surface);
-}
-
-.sensor-app__banners {
-    padding-inline: var(--pf-t--global--spacer--xl, 1.5rem);
-    padding-block-start: var(--pf-t--global--spacer--md, 0.75rem);
-    display: flex;
-    flex-direction: column;
-    gap: var(--pf-t--global--spacer--sm, 0.5rem);
-}
-
-.sensor-app__content {
-    padding: var(--pf-t--global--spacer--md, 0.75rem) var(--pf-t--global--spacer--xl, 1.5rem) var(--pf-t--global--spacer--xl, 1.5rem);
-    display: flex;
-    flex-direction: column;
-    gap: var(--pf-t--global--spacer--md, 0.75rem);
-}
-
-/* ---------- Tabs ---------- */
-.sensor-tabs .pf-v6-c-tabs__item {
-    transition: color 0.15s ease;
-}
-
-.sensor-tab__title {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-}
-
-/* PF Badge provides the pill; only the severity accent is ours. */
-.sensor-tab__count[data-state="warning"] {
-    background: color-mix(in srgb, var(--sensor-sparkline-warning) 18%, transparent);
+  &[data-threshold="warning"] &__number {
     color: var(--pf-t--global--text--color--status--warning--default);
-}
+  }
 
-.sensor-tab__count[data-state="danger"] {
-    background: color-mix(in srgb, var(--sensor-sparkline-danger) 18%, transparent);
+  &[data-threshold="danger"] &__number {
     color: var(--pf-t--global--text--color--status--danger--default);
+  }
 }
 
-/* ---------- Summary KPIs ----------
-   Layout and card surface come from PF Gallery/Card; only the inner
-   typography and severity accents live here. */
-.sensor-summary__label {
-    color: var(--sensor-text-muted);
-    font-size: var(--pf-t--global--font--size--xs, 0.75rem);
+.sensor-summary {
+  --pf-v6-l-gallery--GridTemplateColumns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+
+  .sensor-value__number {
+    font-size: var(--pf-t--global--font--size--2xl);
+  }
 }
 
-.sensor-summary__value {
-    font-size: var(--pf-t--global--font--size--xl, 1.25rem);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    display: flex;
-    align-items: baseline;
-    gap: 0.25rem;
+.sensor-section .pf-v6-c-card__header {
+  align-items: baseline;
 }
 
-.sensor-summary__unit {
-    font-size: var(--pf-t--global--font--size--sm, 0.875rem);
-    color: var(--sensor-text-muted);
-    font-weight: 500;
+.sensor-limit {
+  --pf-v6-c-progress--GridGap: var(--pf-t--global--spacer--sm);
+
+  // Same length for every bar, whatever the width of its limit
+  .pf-v6-c-progress__status {
+    min-inline-size: 4.5rem;
+    color: var(--pf-t--global--text--color--subtle);
+  }
 }
 
-.sensor-summary__hint {
-    color: var(--sensor-text-muted);
-    font-size: var(--pf-t--global--font--size--xs, 0.75rem);
+// Fixed columns line up across the cards of a category
+@media screen and (min-width: $pf-v6-global--breakpoint--md) {
+  .sensor-table {
+    table-layout: fixed;
+
+    &__name { inline-size: 24%; }
+    &__value { inline-size: 13%; }
+    &__stats { inline-size: 19%; }
+    &__trend { inline-size: 11rem; }
+    &__pin { inline-size: 4rem; }
+  }
 }
 
-.sensor-summary__card--warning .sensor-summary__value { color: var(--sensor-sparkline-warning); }
-.sensor-summary__card--danger .sensor-summary__value { color: var(--sensor-sparkline-danger); }
-
-/* ---------- Toolbar ---------- */
-.sensor-toolbar__search {
-    min-inline-size: 220px;
+.sensor-pin[aria-pressed="true"] {
+  --pf-v6-c-button__icon--Color: var(--pf-t--global--icon--color--favorite--default);
 }
 
-.sensor-toolbar__group-label {
-    font-size: var(--pf-t--global--font--size--xs, 0.75rem);
-    color: var(--sensor-text-muted);
-    margin-inline-end: 0.5rem;
+.sensor-section .pf-v6-c-card__title-text,
+.sensor-table td {
+  overflow-wrap: anywhere;
 }
 
-/* ---------- Description / source labels ---------- */
-.sensor-description {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
+.sensor-card__body {
+  display: grid;
+  gap: var(--pf-t--global--spacer--sm);
+
+  .sensor-value__number {
+    font-size: var(--pf-t--global--font--size--xl);
+  }
 }
 
-.sensor-description__heading {
-    margin: 0;
-    font-size: var(--pf-t--global--font--size--lg, 1.05rem);
-    font-weight: 600;
-}
-
-.sensor-description__text {
-    margin: 0;
-    color: var(--sensor-text-muted);
-    font-size: var(--pf-t--global--font--size--sm, 0.875rem);
-}
-
-.sensor-sources {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-    margin-block-start: 0.25rem;
-}
-
-.sensor-sources__label {
-    color: var(--sensor-text-muted);
-    font-size: var(--pf-t--global--font--size--xs, 0.75rem);
-    margin-inline-end: 0.25rem;
-}
-
-/* ---------- Table view ---------- */
-.sensor-table-wrapper {
-    border: 1px solid var(--sensor-border);
-    border-radius: var(--sensor-card-radius);
-    overflow: hidden;
-    background: var(--sensor-bg-surface);
-}
-
-/* Layout, padding, density and the responsive stacked mode come from
-   PatternFly's Table component; only sensor-specific accents live here. */
-.sensor-table tbody tr[data-pinned="true"] {
-    background: color-mix(in srgb, var(--sensor-sparkline-stroke) 6%, transparent);
-}
-
-.sensor-table .sensor-row__chip-label {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-}
-
-.sensor-row__chip-name {
-    font-weight: 600;
-}
-
-.sensor-row__sensor-name {
-    color: inherit;
-}
-
-.sensor-row__pin-btn {
-    color: var(--sensor-text-muted);
-    transition: color 0.15s ease, transform 0.15s ease;
-}
-
-.sensor-row__pin-btn[data-pinned="true"] {
-    color: var(--pf-t--global--icon--color--status--warning--default);
-}
-
-.sensor-row__pin-btn:hover {
-    transform: scale(1.1);
-}
-
-.sensor-reading {
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: baseline;
-    gap: 0.25rem;
-}
-
-.sensor-reading__unit {
-    font-size: 0.75em;
-    color: var(--sensor-text-muted);
-    font-weight: 500;
-}
-
-.sensor-reading--normal { color: inherit; }
-.sensor-reading--warning { color: var(--sensor-sparkline-warning); }
-.sensor-reading--danger { color: var(--sensor-sparkline-danger); }
-
-@media (prefers-reduced-motion: no-preference) {
-    .sensor-reading--changed {
-        animation: sensor-flash 0.6s ease;
-    }
-}
-
-@keyframes sensor-flash {
-    0% { background-color: color-mix(in srgb, currentcolor 18%, transparent); }
-    100% { background-color: transparent; }
-}
-
-.sensor-progress {
-    display: block;
-    inline-size: 100%;
-    block-size: 6px;
-    border-radius: 999px;
-    background: var(--sensor-bg-hover);
-    overflow: hidden;
-    margin-block-start: 0.35rem;
-    position: relative;
-}
-
-.sensor-progress__bar {
-    block-size: 100%;
-    background: var(--sensor-sparkline-normal);
-    transition: inline-size 0.3s ease;
-}
-
-.sensor-progress--warning .sensor-progress__bar { background: var(--sensor-sparkline-warning); }
-.sensor-progress--danger .sensor-progress__bar { background: var(--sensor-sparkline-danger); }
-
-.sensor-stats {
-    color: var(--sensor-text-muted);
-    font-variant-numeric: tabular-nums;
-    font-size: var(--pf-t--global--font--size--sm, 0.875rem);
-    white-space: nowrap;
-}
-
-.sensor-stats__min,
-.sensor-stats__max {
-    font-weight: 600;
-    color: inherit;
-}
-
-/* ---------- Card / grid view ---------- */
-.sensor-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: var(--pf-t--global--spacer--md, 0.75rem);
-}
-
-.sensor-card {
-    border: 1px solid var(--sensor-border);
-    border-radius: var(--sensor-card-radius);
-    padding: var(--pf-t--global--spacer--md, 0.75rem) var(--pf-t--global--spacer--md, 0.75rem) var(--pf-t--global--spacer--sm, 0.5rem);
-    background: var(--sensor-bg-surface);
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-    position: relative;
-    overflow: hidden;
-}
-
-.sensor-card::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: 0;
-    inset-block: 0;
-    inline-size: 3px;
-    background: var(--sensor-sparkline-normal);
-    opacity: 0.6;
-}
-
-.sensor-card--warning::before { background: var(--sensor-sparkline-warning); }
-.sensor-card--danger::before { background: var(--sensor-sparkline-danger); }
-
-.sensor-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px color-mix(in srgb, currentcolor 8%, transparent);
-}
-
-.sensor-card[data-pinned="true"] {
-    border-color: color-mix(in srgb, var(--sensor-sparkline-stroke) 50%, var(--sensor-border));
-}
-
-.sensor-card__head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.5rem;
-}
-
-.sensor-card__title {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    min-inline-size: 0;
-}
-
-.sensor-card__sensor {
-    font-weight: 600;
-    font-size: var(--pf-t--global--font--size--md, 1rem);
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.sensor-card__chip {
-    color: var(--sensor-text-muted);
-    font-size: var(--pf-t--global--font--size--xs, 0.75rem);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.sensor-card__value {
-    font-size: var(--pf-t--global--font--size--2xl, 1.5rem);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    display: flex;
-    align-items: baseline;
-    gap: 0.3rem;
-}
-
-.sensor-card__value-unit {
-    font-size: 0.7em;
-    color: var(--sensor-text-muted);
-    font-weight: 500;
-}
-
-.sensor-card__spark {
-    margin-block: 0.25rem;
-}
-
-.sensor-card__footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    font-size: var(--pf-t--global--font--size--xs, 0.75rem);
-    color: var(--sensor-text-muted);
-}
-
-/* ---------- Zero / loading ---------- */
-.sensor-zero-state {
-    margin-block-start: var(--pf-t--global--spacer--xl, 1.5rem);
-    padding: var(--pf-t--global--spacer--xl, 1.5rem);
-    border: 1px dashed var(--sensor-border);
-    border-radius: var(--sensor-card-radius);
-}
-
-.sensor-loading {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--sensor-text-muted);
-    padding: var(--pf-t--global--spacer--md, 0.75rem);
-}
-
-.sensor-skeleton {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: var(--pf-t--global--spacer--md, 0.75rem);
-}
-
-/* ---------- Modal ---------- */
-.csv-modal__filename {
-    margin: 0 0 var(--pf-t--global--spacer--sm, 0.5rem);
-    font-size: var(--pf-t--global--font--size--sm, 0.875rem);
-    color: var(--sensor-text-muted);
-    word-break: break-all;
-}
-
-.csv-modal__code-wrapper {
-    max-block-size: 60vh;
-    overflow: auto;
-    border-radius: var(--sensor-card-radius);
-    border: 1px solid var(--sensor-border);
-}
-
-.csv-modal__code-wrapper pre,
-.csv-modal__code-wrapper code {
-    white-space: pre;
-    font-family: var(--pf-t--global--font--family--mono, ui-monospace, monospace);
-    background: transparent;
-}
-
-/* ---------- Responsive ---------- */
-@media (width <= 768px) {
-    .sensor-app__hero,
-    .sensor-app__banners,
-    .sensor-app__content {
-        padding-inline: var(--pf-t--global--spacer--md, 0.75rem);
-    }
-
-    .sensor-app__shortcuts {
-        display: none;
-    }
+.sensor-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pf-t--global--spacer--md);
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--sm);
 }

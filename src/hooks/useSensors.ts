@@ -8,6 +8,10 @@ import { nvmeProvider } from '../lib/providers/nvme';
 import { powercapProvider } from '../lib/providers/powercap';
 import { smartctlProvider } from '../lib/providers/smartctl';
 import { cpufreqProvider } from '../lib/providers/cpufreq';
+import { gpufreqProvider } from '../lib/providers/gpufreq';
+import { driveNameFromPath, listDrives, type DriveMap } from '../lib/drives';
+import { compareChips } from '../utils/chips';
+import { getCockpit } from '../utils/cockpit';
 import {
     Provider,
     ProviderError,
@@ -37,25 +41,33 @@ export interface UseSensorsResult extends UseSensorsState {
     retry: () => void;
 }
 
-const PRIMARY_PROVIDERS: Provider[] = [hwmonProvider, lmSensorsProvider];
-const AUXILIARY_PROVIDERS: Provider[] = [powercapProvider, nvmeProvider, smartctlProvider, cpufreqProvider];
+// lm-sensors goes first: it reads every chip with a single process and honours
+// the labels and `ignore` rules of /etc/sensors.d. hwmon covers the hosts that
+// do not have it installed.
+const PRIMARY_PROVIDERS: Provider[] = [lmSensorsProvider, hwmonProvider];
+const AUXILIARY_PROVIDERS: Provider[] = [
+    powercapProvider,
+    nvmeProvider,
+    smartctlProvider,
+    cpufreqProvider,
+    gpufreqProvider,
+];
 const AGGREGATION_ORDER = PRIMARY_PROVIDERS.concat(AUXILIARY_PROVIDERS).map(provider => provider.name);
+const DRIVE_PROVIDERS = new Set(['nvme', 'smartctl']);
 
-const aggregateSamples = (samplesByProvider: Map<string, SensorSample[]>): SampleWithProvider[] => {
+const NO_DRIVES: DriveMap = new Map();
+
+const aggregateSamples = (
+    samplesByProvider: Map<string, SensorSample[]>,
+    drives: DriveMap = NO_DRIVES,
+): SampleWithProvider[] => {
     const aggregated: SampleWithProvider[] = [];
     const seen = new Set<string>();
-
-    // The kernel nvme driver exposes drive temperatures through hwmon (chip
-    // name "nvme", with Composite/Sensor readings). When present, the
-    // nvme-cli provider would report every drive a second time.
-    const hwmonCoversNvme = (samplesByProvider.get('hwmon') ?? [])
-            .some(sample => sample.chipName === 'nvme');
+    // Up to three tools can read the same drive (lm-sensors, nvme-cli and
+    // smartctl): only the first one in the aggregation order reports it.
+    const driveOwner = new Map<string, string>();
 
     for (const providerName of AGGREGATION_ORDER) {
-        if (providerName === 'nvme' && hwmonCoversNvme) {
-            continue;
-        }
-
         const samples = samplesByProvider.get(providerName) ?? [];
         for (const sample of samples) {
             const dedupeKey = `${sample.kind}:${sample.id}`;
@@ -63,23 +75,31 @@ const aggregateSamples = (samplesByProvider: Map<string, SensorSample[]>): Sampl
                 continue;
             }
 
-            aggregated.push({ ...sample, provider: providerName });
+            const chipId = sample.chipId ?? sample.id;
+            const drive = drives.get(chipId);
+            const driveName = drive?.device
+                ?? (DRIVE_PROVIDERS.has(providerName) ? driveNameFromPath(chipId) : undefined);
+            if (driveName) {
+                const owner = driveOwner.get(driveName) ?? providerName;
+                if (owner !== providerName) {
+                    continue;
+                }
+                driveOwner.set(driveName, owner);
+            }
+
+            aggregated.push({
+                ...sample,
+                ...(drive && {
+                    chipLabel: drive.model ?? sample.chipLabel,
+                    chipName: `/dev/${drive.device}`,
+                }),
+                provider: providerName,
+            });
             seen.add(dedupeKey);
         }
     }
 
     return aggregated;
-};
-
-const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
-
-const sortGroups = (groups: SensorChipGroup[]): SensorChipGroup[] => {
-    return [...groups]
-            .sort((a, b) => collator.compare(a.label, b.label))
-            .map(group => ({
-                ...group,
-                readings: [...group.readings].sort((a, b) => collator.compare(a.label, b.label)),
-            }));
 };
 
 const samplesToSensorData = (samples: SampleWithProvider[]): SensorData => {
@@ -123,7 +143,7 @@ const samplesToSensorData = (samples: SampleWithProvider[]): SensorData => {
         });
     }
 
-    return { groups: sortGroups(Array.from(groups.values())) };
+    return { groups: Array.from(groups.values()).sort(compareChips) };
 };
 
 export const __testing = {
@@ -156,119 +176,100 @@ export const useSensors = (
         let primaryUnsubscribe: (() => void) | undefined;
         const auxiliaryUnsubscribes: Array<() => void> = [];
         const samplesByProvider = new Map<string, SensorSample[]>();
-        const permissionDeniedRef = { current: false } as React.MutableRefObject<boolean>;
+        let drives = NO_DRIVES;
+        // Until the primary provider answers, an empty page means "loading"
+        let primarySettled = false;
+        const failures = new Map<string, ProviderError>();
+        let permissionError: ProviderError | undefined;
 
         const updateState = () => {
-            if (cancelled) {
+            const aggregated = aggregateSamples(samplesByProvider, drives);
+            if (cancelled || (aggregated.length === 0 && !primarySettled)) {
                 return;
             }
 
-            const aggregated = aggregateSamples(samplesByProvider);
-            setState(prev => {
-                if (prev.status === 'error') {
-                    return prev;
-                }
+            const primaryFailure = activeProvider && failures.get(activeProvider.name);
+            let status: SensorsStatus = 'ready';
+            if (primaryFailure) {
+                status = 'error';
+            } else if (permissionError) {
+                status = 'needs-privileges';
+            } else if (aggregated.length === 0) {
+                status = activeProvider ? 'no-data' : 'no-sources';
+            }
 
-                if (aggregated.length === 0) {
-                    return {
-                        data: { ...EMPTY_SENSOR_DATA },
-                        isLoading: false,
-                        status: activeProvider ? 'no-data' : 'no-sources',
-                        activeProvider: activeProvider?.name ?? prev.activeProvider,
-                        lastError: prev.lastError,
-                    };
-                }
-
-                const providerName = activeProvider?.name ?? aggregated[0]?.provider;
-
-                const hasPermissionError = permissionDeniedRef.current || prev.status === 'needs-privileges';
-
-                return {
-                    data: samplesToSensorData(aggregated),
-                    isLoading: false,
-                    status: hasPermissionError ? 'needs-privileges' : 'ready',
-                    activeProvider: providerName,
-                    lastError: hasPermissionError ? prev.lastError : undefined,
-                };
+            setState({
+                data: samplesToSensorData(aggregated),
+                isLoading: false,
+                status,
+                activeProvider: activeProvider?.name ?? aggregated[0]?.provider,
+                lastError: (primaryFailure ?? permissionError)?.message,
             });
         };
 
+        const handleSamples = (provider: Provider, samples: SensorSample[]) => {
+            failures.delete(provider.name);
+            samplesByProvider.set(provider.name, samples);
+            primarySettled ||= provider === activeProvider;
+            updateState();
+        };
+
         const handleProviderError = (provider: Provider, error: ProviderError) => {
-            if (cancelled) {
-                return;
-            }
-
             if (error.code === 'permission-denied') {
-                permissionDeniedRef.current = true;
-
-                const aggregated = aggregateSamples(samplesByProvider);
-                const providerName = activeProvider?.name ?? aggregated[0]?.provider ?? provider.name;
-
-                setState(prev => ({
-                    data: aggregated.length > 0 ? samplesToSensorData(aggregated) : prev.data,
-                    isLoading: false,
-                    status: 'needs-privileges',
-                    activeProvider: prev.activeProvider ?? providerName,
-                    lastError: error.message,
-                }));
-                return;
+                permissionError = error;
+            } else {
+                failures.set(provider.name, error);
             }
 
-            setState(prev => {
-                if (prev.status === 'ready' || prev.status === 'needs-privileges') {
-                    return prev;
-                }
+            // Its last readings are no longer true: better missing than frozen
+            samplesByProvider.delete(provider.name);
+            primarySettled ||= PRIMARY_PROVIDERS.includes(provider);
+            updateState();
+        };
 
-                return {
-                    data: prev.data,
-                    isLoading: false,
-                    status: 'error',
-                    activeProvider: provider.name,
-                    lastError: error.message,
-                };
-            });
+        const startProvider = (provider: Provider): (() => void) | undefined => {
+            setAvailableProviders(prev => Array.from(new Set([...prev, provider.name])));
+            try {
+                return provider.start(
+                    samples => handleSamples(provider, samples),
+                    {
+                        onError: error => handleProviderError(provider, error),
+                        refreshIntervalMs,
+                        isPaused: () => pausedRef.current,
+                    },
+                );
+            } catch (error) {
+                handleProviderError(
+                    provider,
+                    error instanceof ProviderError ? error : new ProviderError(String(error), 'unexpected'),
+                );
+                return undefined;
+            }
         };
 
         const startAuxiliaryProviders = async () => {
             for (const provider of AUXILIARY_PROVIDERS) {
                 try {
-                    const available = await provider.isAvailable();
-                    if (!available) {
+                    if (!await provider.isAvailable() || cancelled) {
                         continue;
-                    }
-
-                    try {
-                        const unsubscribe = provider.start(
-                            samples => {
-                                samplesByProvider.set(provider.name, samples);
-                                updateState();
-                            },
-                            {
-                                onError: error => handleProviderError(provider, error),
-                                refreshIntervalMs,
-                                isPaused: () => pausedRef.current,
-                            },
-                        );
-
-                        auxiliaryUnsubscribes.push(unsubscribe);
-                        samplesByProvider.set(provider.name, []);
-                        setAvailableProviders(prev => Array.from(new Set([...prev, provider.name])));
-                    } catch (error) {
-                        if (error instanceof ProviderError) {
-                            handleProviderError(provider, error);
-                        }
                     }
                 } catch (error) {
                     if (error instanceof ProviderError && error.code === 'permission-denied') {
                         handleProviderError(provider, error);
-                        continue;
                     }
+                    continue;
+                }
+
+                const unsubscribe = startProvider(provider);
+                if (unsubscribe) {
+                    auxiliaryUnsubscribes.push(unsubscribe);
                 }
             }
         };
 
         const startPrimaryProvider = async (index: number): Promise<void> => {
             if (index >= PRIMARY_PROVIDERS.length) {
+                primarySettled = true;
                 updateState();
                 return;
             }
@@ -295,29 +296,13 @@ export const useSensors = (
             }
 
             activeProvider = provider;
-            samplesByProvider.set(provider.name, []);
-            setAvailableProviders(prev => Array.from(new Set([...prev, provider.name])));
-
-            try {
-                primaryUnsubscribe = provider.start(
-                    samples => {
-                        samplesByProvider.set(provider.name, samples);
-                        updateState();
-                    },
-                    {
-                        onError: error => handleProviderError(provider, error),
-                        refreshIntervalMs,
-                        isPaused: () => pausedRef.current,
-                    },
-                );
-            } catch (error) {
-                if (error instanceof ProviderError) {
-                    handleProviderError(provider, error);
-                    return;
-                }
-            }
+            primaryUnsubscribe = startProvider(provider);
         };
 
+        void listDrives(getCockpit()).then(result => {
+            drives = result;
+            updateState();
+        });
         void startAuxiliaryProviders();
         void startPrimaryProvider(0);
 

@@ -18,7 +18,8 @@ class TestApplication(testlib.MachineCase):
 
         self.login_and_go("/sensors")
         # verify expected heading
-        b.wait_in_text(".sensor-app__title", "Sensors")
+        b.wait_in_text("h1", "Sensors")
+        b.wait_visible(".sensor-header nav")
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { extractTemperature, buildSample, SmartctlDeviceInfo } from '../smartctl';
+import { extractTemperature, buildSample } from '../smartctl';
 
 describe('extractTemperature', () => {
     it('returns undefined for empty data', () => {
@@ -32,6 +32,19 @@ describe('extractTemperature', () => {
         };
 
         expect(extractTemperature(data)).toBe(42);
+    });
+
+    it('reads the raw value of the attribute, not its health score', () => {
+        // PNY CS900 at 43 °C: normalised 57 (100 - 43), raw 0x3A0021002B
+        const data = {
+            ata_smart_attributes: {
+                table: [
+                    { id: 194, name: 'Temperature_Celsius', value: 57, raw: { value: 249110265899, string: '43' } },
+                ],
+            },
+        };
+
+        expect(extractTemperature(data)).toBe(43);
     });
 
     it('falls back to SMART attribute 190 when 194 is missing', () => {
@@ -106,57 +119,22 @@ describe('extractTemperature', () => {
 });
 
 describe('buildSample', () => {
-    it('builds sample with model and serial', () => {
-        const device: SmartctlDeviceInfo = {
-            name: '/dev/sda',
-            model: 'KINGSTON SA400S37240G',
-            serial: '50026B7282EA612A',
-        };
+    it('titles the drive by its model and keeps the path as its name', () => {
+        const sample = buildSample({ name: '/dev/x0', model: 'PNY CS900', serial: 'S123' }, 42);
 
-        const sample = buildSample(device, 36);
-
-        expect(sample.kind).toBe('temp');
-        expect(sample.id).toBe('/dev/sda:temperature');
-        expect(sample.label).toBe('KINGSTON SA400S37240G #50026B7282EA612A');
-        expect(sample.value).toBe(36);
-        expect(sample.unit).toBe('°C');
-        expect(sample.chipId).toBe('/dev/sda');
-        expect(sample.chipLabel).toBe('KINGSTON SA400S37240G (/dev/sda)');
-        expect(sample.chipName).toBe('KINGSTON SA400S37240G');
+        expect(sample).toMatchObject({
+            kind: 'temp',
+            id: '/dev/x0:temperature',
+            label: 'Temperature',
+            value: 42,
+            unit: '°C',
+            chipId: '/dev/x0',
+            chipLabel: 'PNY CS900',
+            chipName: '/dev/x0',
+        });
     });
 
-    it('builds sample without serial', () => {
-        const device: SmartctlDeviceInfo = {
-            name: '/dev/sdb',
-            model: 'Samsung SSD 860',
-        };
-
-        const sample = buildSample(device, 40);
-
-        expect(sample.label).toBe('Samsung SSD 860');
-        expect(sample.chipLabel).toBe('Samsung SSD 860 (/dev/sdb)');
-    });
-
-    it('builds sample without model', () => {
-        const device: SmartctlDeviceInfo = {
-            name: '/dev/sdc',
-        };
-
-        const sample = buildSample(device, 45);
-
-        expect(sample.label).toBe('SATA device');
-        expect(sample.chipLabel).toBe('/dev/sdc');
-        expect(sample.chipName).toBe('/dev/sdc');
-    });
-
-    it('builds sample without model but with serial', () => {
-        const device: SmartctlDeviceInfo = {
-            name: '/dev/sdd',
-            serial: 'ABC123',
-        };
-
-        const sample = buildSample(device, 38);
-
-        expect(sample.label).toBe('SATA device #ABC123');
+    it('falls back to the path when the model is unknown', () => {
+        expect(buildSample({ name: '/dev/x1' }, 38).chipLabel).toBe('/dev/x1');
     });
 });

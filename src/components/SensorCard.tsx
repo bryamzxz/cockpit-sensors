@@ -1,116 +1,54 @@
 import React from 'react';
-import { Button, Label, Tooltip } from '@patternfly/react-core';
-import { OutlinedStarIcon, StarIcon } from '@patternfly/react-icons';
+import { Card, CardBody, CardHeader, CardTitle } from '@patternfly/react-core';
 
+import { PinButton } from './PinButton';
+import { formatStats, LimitBar, SensorValue } from './SensorValue';
 import { Sparkline } from './Sparkline';
-import type { Sample } from '../lib/history';
-import type { ThresholdState } from '../utils/thresholds';
+import type { TemperatureUnit } from '../hooks/useSensorPreferences';
+import { calcStats } from '../lib/history';
+import { getHistory } from '../lib/historyStore';
+import type { SensorRowData } from '../lib/rows';
 import { _ } from '../utils/cockpit';
 
 export interface SensorCardProps {
-    sensorKey: string;
-    chip: string;
-    sensorLabel: string;
-    source?: string;
-    valueDisplay: string;
-    unitDisplay?: string;
-    threshold: ThresholdState;
-    history: Sample[];
-    historyUnit?: string;
-    statsLine: string;
-    isPinned: boolean;
+    row: SensorRowData;
+    unit: TemperatureUnit;
+    showChip: boolean;
     onTogglePin: (key: string) => void;
-    progressPercent?: number;
-    thresholdLine?: number;
 }
 
-export const SensorCard: React.FC<SensorCardProps> = ({
-    sensorKey,
-    chip,
-    sensorLabel,
-    source,
-    valueDisplay,
-    unitDisplay,
-    threshold,
-    history,
-    historyUnit,
-    statsLine,
-    isPinned,
-    onTogglePin,
-    progressPercent,
-    thresholdLine,
-}) => {
-    const cardClasses = ['sensor-card', `sensor-card--${threshold}`].join(' ');
+export const SensorCard: React.FC<SensorCardProps> = ({ row, unit, showChip, onTogglePin }) => {
+    const { reading, threshold } = row;
+    const history = getHistory(row.key);
 
     return (
-        <article
-            className={cardClasses}
-            data-pinned={isPinned}
-            data-testid="sensor-card"
-            aria-label={`${chip} ${sensorLabel}`}
-        >
-            <div className="sensor-card__head">
-                <div className="sensor-card__title">
-                    <div className="sensor-card__sensor" title={sensorLabel}>
-                        {sensorLabel}
-                    </div>
-                    <div className="sensor-card__chip" title={chip}>
-                        {chip}
-                    </div>
+        <Card isCompact data-testid="sensor-card">
+            <CardHeader
+                actions={{
+                    actions: (
+                        <PinButton
+                            sensorKey={row.key}
+                            label={row.label}
+                            isPinned={row.isPinned}
+                            onToggle={onTogglePin}
+                        />
+                    ),
+                    hasNoOffset: true,
+                }}
+            >
+                <CardTitle component="h3">
+                    <span title={reading.label}>{row.label}</span>
+                    {showChip && <div className="sensor-detail">{row.chip}</div>}
+                </CardTitle>
+            </CardHeader>
+            <CardBody className="sensor-card__body">
+                <SensorValue reading={reading} threshold={threshold} unit={unit} />
+                <LimitBar reading={reading} threshold={threshold} unit={unit} />
+                <Sparkline data={history} threshold={threshold} unit={reading.unit} preference={unit} />
+                <div className="sensor-detail" title={_('Min · avg · max')}>
+                    {formatStats(calcStats(history), reading.unit, unit)}
                 </div>
-                <Tooltip content={isPinned ? _('Unpin sensor') : _('Pin sensor')} entryDelay={300}>
-                    <Button
-                        variant="plain"
-                        onClick={() => onTogglePin(sensorKey)}
-                        aria-label={isPinned ? _('Unpin sensor') : _('Pin sensor')}
-                        aria-pressed={isPinned}
-                        className="sensor-row__pin-btn"
-                        data-pinned={isPinned}
-                        data-testid="sensor-pin-toggle"
-                    >
-                        {isPinned ? <StarIcon /> : <OutlinedStarIcon />}
-                    </Button>
-                </Tooltip>
-            </div>
-
-            <div className={`sensor-card__value sensor-reading--${threshold}`}>
-                <span>{valueDisplay}</span>
-                {unitDisplay && <span className="sensor-card__value-unit">{unitDisplay}</span>}
-            </div>
-
-            {typeof progressPercent === 'number' && (
-                <div
-                    className={`sensor-progress sensor-progress--${threshold}`}
-                    role="progressbar"
-                    aria-valuenow={Math.round(progressPercent)}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-label={_('Range against threshold')}
-                >
-                    <span
-                        className="sensor-progress__bar"
-                        style={{ inlineSize: `${Math.max(0, Math.min(100, progressPercent))}%` }}
-                    />
-                </div>
-            )}
-
-            <div className="sensor-card__spark">
-                <Sparkline
-                    data={history}
-                    threshold={threshold}
-                    unit={historyUnit}
-                    thresholdLine={thresholdLine}
-                />
-            </div>
-
-            <div className="sensor-card__footer">
-                <span className="sensor-stats">{statsLine}</span>
-                {source && (
-                    <Label color="grey" isCompact>
-                        {source}
-                    </Label>
-                )}
-            </div>
-        </article>
+            </CardBody>
+        </Card>
     );
 };

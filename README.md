@@ -4,14 +4,27 @@ Cockpit Sensors is a [Cockpit](https://cockpit-project.org/) module that display
 hardware telemetry collected from the host system. The frontend consumes
 standard Linux monitoring interfaces — `/sys/class/hwmon`, `sensors -j`
 (lm-sensors), `/sys/class/powercap` (Intel RAPL power draw), cpufreq,
-`nvme smart-log` (nvme-cli) and `smartctl` (smartmontools) — and surfaces the
-available temperature, fan, voltage, power and frequency readings. The project
-ships a browser bundle that can be installed on any host running Cockpit and
-builds through a custom `build.js` pipeline powered by esbuild, React and
-PatternFly 6.
+the i915 GPU frequency, `nvme smart-log` (nvme-cli) and `smartctl`
+(smartmontools) — and surfaces the available temperature, fan, voltage, power
+and frequency readings. The project ships a browser bundle that can be
+installed on any host running Cockpit and builds through a custom `build.js`
+pipeline powered by esbuild, React and PatternFly 6.
 
 > This repository is an actively maintained fork of
 > [ocristopfer/cockpit-sensors](https://github.com/ocristopfer/cockpit-sensors).
+
+## Hiding inputs that measure nothing
+
+Super I/O chips report every input they have, connected or not: a floating
+thermistor input reads a constant 110 °C or -20 °C. Hide and rename them in the
+lm-sensors configuration, which this page honours:
+
+```
+# /etc/sensors.d/my-board.conf
+chip "nct6798-*"
+    ignore temp1
+    label fan2 "CPU fan"
+```
 
 ## Requirements
 
@@ -65,7 +78,7 @@ repeating expensive dependency work.
 - `npm run build` executes `node ./build.js` once and writes the optimised
   output to `dist/`.
 - `npm run dev` runs the same script with `--watch`. esbuild listens for
-  changes in `src/` and `vendor/`, rebuilding the bundle incrementally. This
+  changes in `src/`, rebuilding the bundle incrementally. This
   command does **not** start a dev server; open the bundle through Cockpit or
   serve `dist/` with a static file server (for example, `npx serve dist` or
   `python -m http.server --directory dist`) if you need to preview the module

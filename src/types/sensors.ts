@@ -9,7 +9,7 @@
 /**
  * High level categories that the UI presents via dedicated tabs.
  */
-export type SensorCategory = 'temperature' | 'fan' | 'voltage' | 'power' | 'unknown';
+export type SensorCategory = 'temperature' | 'fan' | 'voltage' | 'power' | 'frequency' | 'unknown';
 
 /**
  * Normalised representation of a single sensor reading.
